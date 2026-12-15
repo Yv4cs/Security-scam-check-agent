@@ -1,4 +1,4 @@
-"""Deterministic checks: no model. Only domain_age uses the network. Each returns a CheckResult whose findings quote the text
+"""Deterministic checks: no model. domain_age and link_reputation use the network. Each returns a CheckResult whose findings quote the text
 they come from.
 
 brand_links: a message that names an organisation (Australia Post, myGov, a bank) but links somewhere that
@@ -6,6 +6,8 @@ organisation does not use is the most common impersonation pattern, and the hard
 the domain looks plausible (auspost-delivery.top, mygov-au.help).
 
 domain_age: asks the domain's registry when it was registered (network; see rdap.py).
+
+link_reputation: asks published lists of malicious links about each link (network; see reputation.py).
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from importlib import resources
 from scamcheck.extract import extract, normalise
 from scamcheck.models import CheckResult, CheckStatus, Finding, Url
 from scamcheck.rdap import RdapClient, RdapError, now_utc
+from scamcheck.reputation import ReputationError, Service, lookup_form
 
 
 @dataclass(frozen=True)
@@ -157,4 +160,49 @@ def domain_age(text: str, client: RdapClient, now: datetime | None = None) -> Ch
         status = CheckStatus.FOUND if findings else CheckStatus.CLEAR
     return CheckResult(
         check="domain_age", status=status, findings=findings, error="; ".join(errors) if errors else None
+    )
+
+
+MAX_REPUTATION_LINKS = 5
+
+
+def link_reputation(text: str, services: list[Service]) -> CheckResult:
+    """A link that a published list of malicious URLs already names: strong, since a person or a
+    scanner has confirmed it.
+
+    Links to the known organisations' own sites are not sent. Every service is asked about every
+    other link; if any service cannot answer, the check is FAILED even when another one answered.
+    """
+    todo: dict[str, Url] = {}
+    for url in extract(text).urls:
+        if not any(b.owns(url) for b in registry()):
+            todo.setdefault(lookup_form(url), url)
+    asked = list(todo)[:MAX_REPUTATION_LINKS]
+    findings: list[Finding] = []
+    errors: list[str] = []
+    for service in services:
+        if not asked:
+            break
+        try:
+            listed = service.check(asked)
+        except ReputationError as e:
+            errors.append(str(e))
+            continue
+        for link, listing in listed.items():
+            findings.append(
+                Finding(
+                    code="link_listed_malicious",
+                    strong=True,
+                    quote=todo[link].raw,
+                    detail=f"{listing.service} lists this link as {listing.threat}. Do not open it.",
+                )
+            )
+    if len(todo) > MAX_REPUTATION_LINKS:
+        errors.append(f"only the first {MAX_REPUTATION_LINKS} of {len(todo)} links were checked")
+    if errors:
+        status = CheckStatus.FAILED
+    else:
+        status = CheckStatus.FOUND if findings else CheckStatus.CLEAR
+    return CheckResult(
+        check="link_reputation", status=status, findings=findings, error="; ".join(errors) if errors else None
     )

@@ -21,6 +21,9 @@ Card numbers, tax file numbers, Medicare numbers, bank details, one-time codes a
 before a message is sent to any external service. Links, sender IDs and phone numbers in the message are kept,
 because they are what the checks examine. Messages are not stored.
 
+Online checks send as little as they can: a domain name to its own registry (RDAP), and links without their
+query string to link-reputation services. Links to the known organisations' own sites are never sent.
+
 ## Development
 
 Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
@@ -30,6 +33,22 @@ uv sync
 uv run pytest
 uv run ruff check .
 ```
+
+Link reputation uses free keys, read from the environment only and used only by the services they belong to.
+Put them in a `.env` file at the project root (it is git-ignored) and pass it to uv:
+
+```bash
+# .env
+GOOGLE_SAFE_BROWSING_API_KEY=...   # Google Cloud console, Safe Browsing API
+URLHAUS_AUTH_KEY=...               # https://auth.abuse.ch/
+```
+
+```bash
+uv run --env-file .env python ...
+```
+
+Both free tiers are for non-commercial use. A paid product needs Google Web Risk and the abuse.ch
+commercial API instead.
 
 ## Layout
 
@@ -43,6 +62,7 @@ src/scamcheck/
   checks.py    deterministic checks, e.g. a named organisation linking to a site it does not use
   official.json  organisations often impersonated in Australia and the domains they really use
   rdap.py      when a domain was registered, asked of its own registry (no third-party lookup)
+  reputation.py  whether Google Safe Browsing or URLhaus lists a link as malicious; keys from the environment
   verdict.py   combines rules and checks; a failed check never yields NO_RED_FLAGS_FOUND
   synthetic.py synthetic SMS labelled by construction, with genuine counterparts for every scam
   metrics.py   miss rate first, then false alarms

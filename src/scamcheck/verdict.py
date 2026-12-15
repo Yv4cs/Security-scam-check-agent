@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from scamcheck import checks, rules
 from scamcheck.models import CheckResult, CheckStatus, Verdict
 from scamcheck.rdap import RdapClient
+from scamcheck.reputation import Service
 
 _ORDER = [Verdict.NO_RED_FLAGS_FOUND, Verdict.SUSPICIOUS, Verdict.SCAM]
 
@@ -46,6 +47,12 @@ def check_offline(text: str) -> Decision:
     return decide(rules.check(text), [checks.brand_links(text)])
 
 
-def check_online(text: str, rdap: RdapClient) -> Decision:
-    """Rules plus every check, including lookups that need the network."""
-    return decide(rules.check(text), [checks.brand_links(text), checks.domain_age(text, rdap)])
+def check_online(text: str, rdap: RdapClient, services: list[Service] | None = None) -> Decision:
+    """Rules plus every check, including lookups that need the network.
+
+    Link reputation runs only with at least one configured service (see reputation.services_from_env).
+    """
+    results = [checks.brand_links(text), checks.domain_age(text, rdap)]
+    if services:
+        results.append(checks.link_reputation(text, services))
+    return decide(rules.check(text), results)
