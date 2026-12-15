@@ -35,7 +35,7 @@ uv run ruff check .
 
 ```
 src/scamcheck/
-  extract.py   links (including defanged ones), phone numbers and email addresses in a message
+  extract.py   links (including defanged and space-split ones), phone numbers and email addresses in a message
   redact.py    removes personal data before any external call
   models.py    shared data shapes and verdicts
   dataset.py   labelled examples, the leak-free split and label corrections

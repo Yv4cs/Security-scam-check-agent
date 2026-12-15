@@ -1,6 +1,6 @@
 """Pull links, phone numbers and email addresses out of a message.
 
-Scam messages often hide links from filters ("hxxps://", "auspost[.]help", full-width characters), so the
+Scam messages often hide links from filters ("hxxps://", "auspost[.]help", "auspost.c om", full-width characters), so the
 text is normalised first. Extraction never makes a network call.
 """
 
@@ -47,6 +47,23 @@ _DEFANG = [
 
 _ZERO_WIDTH = re.compile("[\u200b‌‍⁠﻿]")
 
+# "https:// x", "http:/x", "https : //x": the scheme is repaired but is not evidence on its own,
+# since a line break or a careless paste can do the same.
+_BROKEN_SCHEME = re.compile(r"\b(https?)[ \t]*:[ \t]*/[ \t]*/?[ \t]*(?=[\w\[])", re.IGNORECASE)
+
+# Links split by spaces to get past filters: "https://bank.evil.c om/x", "www.evil .com", "www.evil. com".
+# Only a link that starts with a scheme or "www." is repaired, so ordinary sentences are left alone.
+_LINK_START = re.compile(r"\b(?:https?://|www\.)", re.IGNORECASE)
+_LABEL = re.compile(r"[\w-]+")
+_DOT = re.compile(r"[ \t]*\.[ \t]*")
+_GAP = re.compile(r"[ \t]+")
+# After "word. " only these may follow, so "see www.x.com. me too" never becomes "x.com.me".
+_SPACED_TLDS = frozenset(
+    {"com", "net", "org", "info", "biz", "gov", "edu", "au", "uk", "nz", "top", "xyz", "cc", "tk", "vip"}
+)
+_TRAILING_PUNCT = ".,;:!?)]}'\"»”’"
+_LINK_END = re.compile(r"$|[\s/?#:]|[" + re.escape(_TRAILING_PUNCT) + r"]")
+
 _HOST_CHARS = r"[\w\-]"  # \w is Unicode-aware, so IDN hosts are matched too
 _URL_RE = re.compile(
     rf"""(?ix)
@@ -62,7 +79,6 @@ _URL_RE = re.compile(
     """
 )
 _EMAIL_RE = re.compile(r"(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[\w-]{2,}", re.UNICODE)
-_TRAILING_PUNCT = ".,;:!?)]}'\"»”’"
 
 
 @lru_cache(maxsize=1)
@@ -72,15 +88,77 @@ def _tld() -> tldextract.TLDExtract:
     return tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True)
 
 
+def _valid_host(host: str) -> bool:
+    parts = _tld()(host)
+    return bool(parts.suffix and parts.domain)
+
+
+def _is_tld(label: str) -> bool:
+    return _tld()("example." + label).suffix == label.lower()
+
+
+def _rejoined_host(text: str, start: int) -> tuple[str, int] | None:
+    """Read a host split by spaces from text[start:]; return it joined, and where it ends.
+
+    Steps allowed between pieces: a dot ("a.b"), a dot with space before it ("a .b"), a dot with space
+    after it when a common top-level domain follows ("a. com"), and a space inside the last label when
+    the two halves make a top-level domain ("c om", "co m"). Returns None when no space was crossed,
+    since the plain extractor already reads such a link.
+    """
+    m = _LABEL.match(text, start)
+    if not m:
+        return None
+    labels, i, spaced, best = [m.group()], m.end(), False, None
+    while True:
+        dot, gap = _DOT.match(text, i), _GAP.match(text, i)
+        nxt = _LABEL.match(text, (dot or gap).end()) if dot or gap else None
+        if not nxt:
+            break
+        piece = nxt.group()
+        if dot:
+            before, after = dot.group().split(".")
+            if after and not before and not (piece == piece.lower() and piece.lower() in _SPACED_TLDS):
+                break
+            labels.append(piece)
+            spaced = spaced or bool(before or after)
+        elif len(labels) > 1 and len(piece) <= 2 and _is_tld(labels[-1] + piece):
+            labels[-1] += piece
+            spaced = True
+        else:
+            break
+        i = nxt.end()
+        host = ".".join(labels)
+        if spaced and _LINK_END.match(text, i) and _valid_host(host):
+            best = (host, i)
+    return best
+
+
+def _rejoin_split_links(text: str) -> tuple[str, bool]:
+    out, pos = [], 0
+    for m in _LINK_START.finditer(text):
+        if m.start() < pos:
+            continue
+        found = _rejoined_host(text, m.end())
+        if found:
+            host, end = found
+            out += [text[pos : m.end()], host]
+            pos = end
+    if not out:
+        return text, False
+    return "".join(out) + text[pos:], True
+
+
 def normalise(text: str) -> tuple[str, bool]:
-    """Return text with obfuscation removed, and whether any defanging pattern was found."""
+    """Return text with obfuscation removed, and whether any deliberate obfuscation was found."""
     text = unicodedata.normalize("NFKC", text)
     text = _ZERO_WIDTH.sub("", text)
     changed = False
     for pattern, repl in _DEFANG:
         text, n = pattern.subn(repl, text)
         changed = changed or n > 0
-    return text, changed
+    text = _BROKEN_SCHEME.sub(r"\1://", text)
+    text, rejoined = _rejoin_split_links(text)
+    return text, changed or rejoined
 
 
 def _is_ip(host: str) -> bool:
@@ -118,14 +196,48 @@ def _make_url(raw: str, scheme: str | None, host: str, rest: str, obfuscated: bo
     )
 
 
+_GLUED = re.compile(r"[^\W\d_]{2,}(?=\d)")
+
+
+def _www_cut(host: str) -> int:
+    """Where "www." starts inside a host glued to the word before it ("details.www.x.tk"), else 0."""
+    labels = host.split(".")
+    for i, label in enumerate(labels[1:-1], 1):
+        if label.lower() == "www":
+            return len(".".join(labels[:i])) + 1
+    return 0
+
+
+def _trim_glued(host: str) -> str | None:
+    """Drop text run on after a link's domain: "www.x.com1win150" and "www.x.com.subs16" give "www.x.com"."""
+    labels = host.split(".")
+    for k in range(len(labels), 1, -1):
+        last = labels[k - 1]
+        options = [last] if k < len(labels) else []
+        if m := _GLUED.match(last):
+            options.append(m.group())
+        for option in options:
+            candidate = ".".join([*labels[: k - 1], option])
+            if _valid_host(candidate):
+                return candidate
+    return None
+
+
 def extract_urls(text: str) -> list[Url]:
     clean, obfuscated = normalise(text)
     found: dict[str, Url] = {}
     for m in _URL_RE.finditer(clean):
         raw = m.group(0).rstrip(_TRAILING_PUNCT)
+        scheme, host = m.group("scheme"), m.group("host")
         path = (m.group("port") or "") + (m.group("path") or "")
         path = path.rstrip(_TRAILING_PUNCT)
-        url = _make_url(raw, m.group("scheme"), m.group("host"), path, obfuscated)
+        if not scheme and (cut := _www_cut(host)):
+            raw, host = raw[cut:], host[cut:]
+        url = _make_url(raw, scheme, host, path, obfuscated)
+        if url is None and (scheme or host.lower().startswith("www.")):
+            trimmed = _trim_glued(host)
+            if trimmed:
+                url = _make_url(raw[: len(scheme or "") + len(trimmed)], scheme, trimmed, "", obfuscated)
         if url and url.url not in found:
             found[url.url] = url
     return list(found.values())
