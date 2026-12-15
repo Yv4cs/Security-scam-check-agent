@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from scamcheck.checks import registry
 from scamcheck.extract import extract, normalise
 from scamcheck.models import Verdict
 
@@ -24,7 +25,7 @@ URGENCY = _words(
     "expires? (?:today|tonight|soon)",
     "last chance",
     "act now",
-    "suspended",
+    "suspen(?:d|ded|sion)",
     "locked",
     "blocked",
     "khẩn",
@@ -38,17 +39,27 @@ CREDENTIALS = _words(
     "verify (?:your )?(?:account|identity|details)",
     "confirm (?:your )?(?:account|identity|details|payment)",
     "update (?:your )?(?:details|payment|billing|account)",
-    "password",
-    "pin",
-    "log ?in",
-    "sign ?in",
     "bank details",
     "card details",
     "xác minh",
     "xác thực tài khoản",
     "cập nhật thông tin",
-    "mật khẩu",
 )
+# Asking for a secret is a lure; naming one is not. Genuine banks write "never share your PIN" and
+# "your one-time code is 123456", so a secret counts only after a verb that asks for it, and not when a
+# negation comes just before.
+SECRET_ASK = re.compile(
+    r"(?i)\b(?:enter|provide|confirm|send|share|give|reply with|tell us|nhập|cung cấp|gửi)(?:s|ing)?\b"
+    r"[^.!?\n]{0,40}?"  # "send us your correct Apple ID and password", within one sentence
+    r"\b(?:password|pin|passcode|(?:one[- ]time\s+|security\s+|verification\s+)?code|card number|"
+    r"mật khẩu|mã otp|mã)\b"
+)
+NEGATION = re.compile(
+    r"(?i)\b(?:never|not|don't|do not|won't|will not|không bao giờ|không|đừng)\b[^.!?]{0,20}$"
+)
+# Genuine notices say "log in to your app" all the time, with no link or with the organisation's own. A login
+# prompt next to a link that no known organisation owns is the phishing pattern, and counts as a lure.
+LOGIN = _words("log[- ]?(?:in|on)", "sign[- ]?(?:in|on)", "đăng nhập")
 PAYMENT = _words(
     "unpaid",
     "outstanding (?:toll|fee|balance|payment)",
@@ -85,6 +96,10 @@ CALL_TO_ACTION = _words(
 PREMIUM_NUMBER = re.compile(r"(?<!\d)09\d{8,9}(?!\d)|\b(?:txt|text|send)\s+\w+\s+to\s+\d{5}\b", re.IGNORECASE)
 
 
+def asks_for_secret(text: str) -> bool:
+    return any(not NEGATION.search(text[: m.start()]) for m in SECRET_ASK.finditer(text))
+
+
 @dataclass
 class RulesResult:
     verdict: Verdict
@@ -114,18 +129,26 @@ def check(text: str) -> RulesResult:
     ):
         if pattern.search(clean):
             flags.append(name)
+    if "asks_for_credentials" not in flags and asks_for_secret(clean):
+        flags.append("asks_for_credentials")
+    if LOGIN.search(clean):
+        flags.append("login_prompt")
     if PREMIUM_NUMBER.search(clean):
         flags.append("premium_number_or_shortcode")
 
     has_link = bool(ind.urls)
+    unknown_link = any(not any(b.owns(u) for b in registry()) for u in ind.urls)
+    if "login_prompt" in flags and unknown_link:
+        flags.append("login_via_unknown_link")
     strong = {"link_ip_host", "link_lookalike_characters", "link_obfuscated", "premium_number_or_shortcode"}
-    lure = {"asks_for_credentials", "asks_for_payment", "prize"} & set(flags)
+    weak = {"call_to_action", "login_prompt"}
+    lure = {"asks_for_credentials", "login_via_unknown_link", "asks_for_payment", "prize"} & set(flags)
 
     if strong & set(flags) and (lure or "urgency" in flags):
         verdict = Verdict.SCAM
     elif lure and (has_link or "urgency" in flags or "call_to_action" in flags):
         verdict = Verdict.SCAM if "urgency" in flags else Verdict.SUSPICIOUS
-    elif len(set(flags) - {"call_to_action"}) >= 2 or strong & set(flags):
+    elif len(set(flags) - weak) >= 2 or strong & set(flags):
         verdict = Verdict.SUSPICIOUS
     else:
         verdict = Verdict.NO_RED_FLAGS_FOUND
