@@ -4,6 +4,7 @@ version = "0.0.1"
 description = "Check a text message or email for scam signs, with evidence and next steps (English and Vietnamese)"
 requires-python = ">=3.11"
 dependencies = [
+    "httpx>=0.29.0",
     "phonenumbers>=9.0.45",
     "pydantic>=2.14.4",
     "tldextract>=5.4.0",
