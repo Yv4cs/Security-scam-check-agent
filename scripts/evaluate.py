@@ -12,12 +12,15 @@ import json
 import time
 from pathlib import Path
 
-from scamcheck import rules
+from scamcheck import rules, verdict
 from scamcheck.dataset import load_split, read_jsonl
 from scamcheck.metrics import fmt, score
 
 ROOT = Path(__file__).resolve().parents[1]
-SYSTEMS = {"rules": lambda text: rules.check(text)}
+SYSTEMS = {
+    "rules": rules.check,  # M1 baseline
+    "offline": verdict.check_offline,  # rules + checks that need no network (M2)
+}
 
 
 def main() -> None:

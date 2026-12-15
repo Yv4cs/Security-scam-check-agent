@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "about": "Organisations often impersonated in Australia, the names people call them, and the registered domains they use. A domain goes in only when it is known to belong to the organisation: a missing domain turns a real notice into a false alarm. any_gov_au accepts every domain under gov.au.",
+  "brands": [
+    {"name": "Australia Post", "category": "delivery", "aliases": ["australia post", "auspost", "aus post", "bưu điện úc"], "domains": ["auspost.com.au"]},
+    {"name": "StarTrack", "category": "delivery", "aliases": ["startrack", "star track"], "domains": ["startrack.com.au"]},
+    {"name": "Australian Taxation Office", "category": "government", "aliases": ["australian taxation office", "ato", "sở thuế úc"], "domains": ["ato.gov.au"], "any_gov_au": true},
+    {"name": "myGov", "category": "government", "aliases": ["mygov", "my gov"], "domains": ["my.gov.au"], "any_gov_au": true},
+    {"name": "Services Australia", "category": "government", "aliases": ["services australia", "centrelink", "medicare"], "domains": ["servicesaustralia.gov.au"], "any_gov_au": true},
+    {"name": "Commonwealth Bank", "category": "bank", "aliases": ["commonwealth bank", "commbank"], "domains": ["commbank.com.au"]},
+    {"name": "NAB", "category": "bank", "aliases": ["nab", "national australia bank"], "domains": ["nab.com.au"]},
+    {"name": "Westpac", "category": "bank", "aliases": ["westpac"], "domains": ["westpac.com.au"]},
+    {"name": "ANZ", "category": "bank", "aliases": ["anz"], "domains": ["anz.com.au", "anz.com"]},
+    {"name": "Woolworths", "category": "retail", "aliases": ["woolworths", "woolies"], "domains": ["woolworths.com.au"]},
+    {"name": "Coles", "category": "retail", "aliases": ["coles"], "domains": ["coles.com.au"]},
+    {"name": "Flybuys", "category": "retail", "aliases": ["flybuys"], "domains": ["flybuys.com.au"]},
+    {"name": "Linkt", "category": "toll", "aliases": ["linkt"], "domains": ["linkt.com.au"]},
+    {"name": "Telstra", "category": "telco", "aliases": ["telstra"], "domains": ["telstra.com.au", "telstra.com"]},
+    {"name": "Optus", "category": "telco", "aliases": ["optus"], "domains": ["optus.com.au"]},
+    {"name": "Amazon", "category": "retail", "aliases": ["amazon"], "domains": ["amazon.com.au", "amazon.com", "amzn.to"]},
+    {"name": "PayPal", "category": "payments", "aliases": ["paypal"], "domains": ["paypal.com", "paypal.me"]},
+    {"name": "Netflix", "category": "subscription", "aliases": ["netflix"], "domains": ["netflix.com"]}
+  ]
+}
