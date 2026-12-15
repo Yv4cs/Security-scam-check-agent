@@ -42,6 +42,7 @@ src/scamcheck/
   rules.py     rules-only baseline: the bar every later system has to beat
   checks.py    deterministic checks, e.g. a named organisation linking to a site it does not use
   official.json  organisations often impersonated in Australia and the domains they really use
+  rdap.py      when a domain was registered, asked of its own registry (no third-party lookup)
   verdict.py   combines rules and checks; a failed check never yields NO_RED_FLAGS_FOUND
   synthetic.py synthetic SMS labelled by construction, with genuine counterparts for every scam
   metrics.py   miss rate first, then false alarms

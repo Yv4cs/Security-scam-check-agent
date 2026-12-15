@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from scamcheck import checks, rules
 from scamcheck.models import CheckResult, CheckStatus, Verdict
+from scamcheck.rdap import RdapClient
 
 _ORDER = [Verdict.NO_RED_FLAGS_FOUND, Verdict.SUSPICIOUS, Verdict.SCAM]
 
@@ -43,3 +44,8 @@ def decide(rules_result: rules.RulesResult, results: list[CheckResult]) -> Decis
 def check_offline(text: str) -> Decision:
     """Rules plus every check that needs no network."""
     return decide(rules.check(text), [checks.brand_links(text)])
+
+
+def check_online(text: str, rdap: RdapClient) -> Decision:
+    """Rules plus every check, including lookups that need the network."""
+    return decide(rules.check(text), [checks.brand_links(text), checks.domain_age(text, rdap)])

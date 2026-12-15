@@ -1,9 +1,11 @@
-"""Deterministic checks: no model and no network. Each returns a CheckResult whose findings quote the text
+"""Deterministic checks: no model. Only domain_age uses the network. Each returns a CheckResult whose findings quote the text
 they come from.
 
 brand_links: a message that names an organisation (Australia Post, myGov, a bank) but links somewhere that
 organisation does not use is the most common impersonation pattern, and the hardest for a person to spot when
 the domain looks plausible (auspost-delivery.top, mygov-au.help).
+
+domain_age: asks the domain's registry when it was registered (network; see rdap.py).
 """
 
 from __future__ import annotations
@@ -11,11 +13,13 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from functools import lru_cache
 from importlib import resources
 
 from scamcheck.extract import extract, normalise
 from scamcheck.models import CheckResult, CheckStatus, Finding, Url
+from scamcheck.rdap import RdapClient, RdapError, now_utc
 
 
 @dataclass(frozen=True)
@@ -96,3 +100,61 @@ def brand_links(text: str) -> CheckResult:
                 )
     status = CheckStatus.FOUND if findings else CheckStatus.CLEAR
     return CheckResult(check="brand_links", status=status, findings=findings)
+
+
+NEW_DOMAIN_DAYS = 30
+MAX_LOOKUPS = 5
+
+
+def domain_age(text: str, client: RdapClient, now: datetime | None = None) -> CheckResult:
+    """A link to a domain registered in the last month, or to one that is not registered at all.
+
+    Shorteners and IP addresses have no meaningful age, and the known organisations' own sites need no
+    lookup. A registry that withholds the date (.au) leaves the domain unflagged: the check ran, and found
+    nothing it can show the person. A lookup that fails makes the whole check FAILED, which keeps the verdict
+    at SUSPICIOUS or above.
+    """
+    now = now or now_utc()
+    todo: dict[str, Url] = {}
+    for url in extract(text).urls:
+        if url.is_ip or url.is_shortener or any(b.owns(url) for b in registry()):
+            continue
+        todo.setdefault(url.registered_domain, url)
+    findings: list[Finding] = []
+    errors: list[str] = []
+    for domain, url in list(todo.items())[:MAX_LOOKUPS]:
+        try:
+            reg = client.lookup(domain)
+        except RdapError as e:
+            errors.append(f"{domain}: {e}")
+            continue
+        age = reg.age_days(now)
+        if not reg.exists:
+            findings.append(
+                Finding(
+                    code="domain_not_registered",
+                    strong=False,
+                    quote=url.raw,
+                    detail=f"{domain} is not a registered website. Links in genuine messages work.",
+                )
+            )
+        elif age is not None and age < NEW_DOMAIN_DAYS:
+            when = "today" if age == 0 else f"{age} day{'s' if age != 1 else ''} ago"
+            findings.append(
+                Finding(
+                    code="domain_registered_recently",
+                    strong=False,
+                    quote=url.raw,
+                    detail=f"{domain} was registered {when}. Scam sites are usually days old; real "
+                    "organisations use long-established websites.",
+                )
+            )
+    if len(todo) > MAX_LOOKUPS:
+        errors.append(f"only the first {MAX_LOOKUPS} of {len(todo)} domains were checked")
+    if errors:
+        status = CheckStatus.FAILED
+    else:
+        status = CheckStatus.FOUND if findings else CheckStatus.CLEAR
+    return CheckResult(
+        check="domain_age", status=status, findings=findings, error="; ".join(errors) if errors else None
+    )
