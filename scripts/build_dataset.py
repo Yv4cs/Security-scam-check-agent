@@ -7,6 +7,10 @@ Sources (all optional except UCI; a missing source is reported, not fatal):
   Dataset_5971.zip by hand from https://data.mendeley.com/datasets/f45bkkt8pr/1 into data/raw/mishra/.
 - Hand-written cases in data/handwritten/*.jsonl (one Example per line, without "id").
 
+Mishra & Soni is largely built on UCI and relabels part of its spam class as smishing. A text that two
+sources label differently keeps the more trusted label (see source_rank); one the most trusted source
+labels both ways is dropped.
+
 Every archive is checked against a SHA-256 before it is opened. The split is written once; re-running
 with an existing data/split.json keeps every assignment it already holds and only places new examples.
 
@@ -53,6 +57,14 @@ MODEL_LABELS = ROOT / "data" / "labels"
 UCI_URL = "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip"
 UCI_SHA256 = "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3"
 MISHRA_SHA256 = "9bbf3188fdad81495d8e82825648b9b63b53fc86841a3d26c02629990b233cc3"
+
+
+def source_rank(source: str) -> int:
+    """Which copy wins when sources label the same text differently. Mishra & Soni relabelled part of the
+    UCI spam class as smishing by hand; hand-written cases are ours and checked."""
+    if source.startswith("handwritten:"):
+        return 2
+    return {"mishra": 1}.get(source, 0)
 
 
 def sha256(path: Path) -> str:
@@ -135,15 +147,16 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     ).parse_args()
     loaded = load_uci() + load_mishra() + load_handwritten()
-    examples, dropped = dedupe(loaded)
+    examples, dropped = dedupe(loaded, rank=source_rank)
     print(f"loaded {len(loaded)}, removed {dropped} duplicates or conflicting labels, kept {len(examples)}")
 
     existing: dict[str, str] = {}
     if SPLIT.exists():
         existing = json.loads(SPLIT.read_text(encoding="utf-8"))["splits"]
     fresh = assign_splits(examples)
-    # A new message whose template already sits in a split joins that split, so templates never cross.
-    known = {template_key(ex.text): existing[ex.id] for ex in examples if ex.id in existing}
+    # A new message whose template already sits in a split joins that split, so templates never cross. This
+    # also covers a copy that replaced an older one during dedupe: it takes the old copy's place.
+    known = {template_key(ex.text): existing[ex.id] for ex in loaded if ex.id in existing}
     splits = {
         ex.id: existing.get(ex.id) or known.get(template_key(ex.text)) or fresh[ex.id] for ex in examples
     }
@@ -154,9 +167,11 @@ def main() -> None:
         model.update(read_labels(path))
     ids = {ex.id for ex in examples}
     for name, labels in (("human", human), ("model", model)):
-        unknown = len(labels.keys() - ids)
-        if unknown:
-            print(f"warning: {unknown} {name} labels name messages that are not in the dataset")
+        unused = len(labels.keys() - ids)
+        if unused:
+            print(
+                f"{unused} {name} labels unused: their message left the dataset or a trusted source labels it"
+            )
     examples = apply_labels(examples, splits, human, model)
     by = Counter(ex.label_by for ex in examples)
     print(

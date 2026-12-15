@@ -104,3 +104,29 @@ def test_review_sheet_reports_unknown_rows_and_missing_columns():
         "line 2: neither the id nor the text matches a known message"
     ]
     assert parse_review("id,text\n", []).problems == ["missing column(s): human_label"]
+
+
+def test_dedupe_prefers_the_more_trusted_source_when_labels_disagree():
+    rank = {"uci": 0, "mishra": 1}.get
+    rows = [
+        ex("You won a prize, call now", "spam", "uci"),
+        ex("you won a prize,  call now", "scam", "mishra"),
+        ex("Weekly ringtones", "spam", "uci"),
+        ex("weekly ringtones", "spam", "mishra"),
+    ]
+    kept, dropped = dedupe(rows, rank=rank)
+    assert [(e.source, e.label) for e in kept] == [
+        ("mishra", "scam"),
+        ("uci", "spam"),
+    ]  # agreement keeps first
+    assert dropped == 2
+
+
+def test_dedupe_drops_text_the_trusted_source_labels_both_ways():
+    rank = {"uci": 0, "mishra": 1}.get
+    rows = [
+        ex("Claim now", "spam", "uci"),
+        ex("claim now", "scam", "mishra"),
+        ex("CLAIM NOW", "spam", "mishra"),
+    ]
+    assert dedupe(rows, rank=rank) == ([], 3)

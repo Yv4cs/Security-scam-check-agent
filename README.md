@@ -45,12 +45,19 @@ src/scamcheck/
 scripts/
   build_dataset.py   download sources, split, apply corrected labels
   prelabel_spam.py   first-pass labels from a local model, plus a sheet for hand review
+  review.py          review a sheet in the terminal, one key per message
   import_review.py   import hand-checked labels from the review sheets
   evaluate.py        score a system on one split
 tests/
 ```
 
 ## Data
+
+- [UCI SMS Spam Collection](https://archive.ics.uci.edu/dataset/228/sms+spam+collection) (CC BY 4.0),
+  downloaded by the build script.
+- [SMS Phishing Dataset](https://data.mendeley.com/datasets/f45bkkt8pr/1) by Mishra & Soni (CC BY 4.0),
+  which relabels part of the UCI spam class as smishing by hand. Its host blocks scripted downloads:
+  save `Dataset_5971.zip` into `data/raw/mishra/` first.
 
 ```bash
 uv run python scripts/build_dataset.py

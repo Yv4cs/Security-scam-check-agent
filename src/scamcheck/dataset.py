@@ -21,7 +21,7 @@ import json
 import re
 import unicodedata
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -68,10 +68,15 @@ def example_id(source: str, text: str) -> str:
     return hashlib.sha1(f"{source}\n{text}".encode()).hexdigest()[:12]
 
 
-def dedupe(examples: Iterable[Example]) -> tuple[list[Example], int]:
-    """Drop exact duplicates (same normalised text). Keeps the first; returns (kept, dropped).
+def dedupe(
+    examples: Iterable[Example], rank: Callable[[str], int] = lambda source: 0
+) -> tuple[list[Example], int]:
+    """Drop exact duplicates (same normalised text); returns (kept, dropped).
 
-    A message that appears with two different labels is dropped entirely: its label is unreliable.
+    When every copy has the same label, the first copy is kept, so ids stay stable. When copies disagree,
+    the copy from the most trusted source (highest ``rank``) wins: a corpus that relabelled another one by
+    hand beats the original. If the most trusted copies disagree among themselves, the message is dropped
+    entirely: its label is unreliable.
     """
     by_text: dict[str, list[Example]] = defaultdict(list)
     order: list[str] = []
@@ -85,8 +90,12 @@ def dedupe(examples: Iterable[Example]) -> tuple[list[Example], int]:
     for key in order:
         group = by_text[key]
         if len({e.label for e in group}) > 1:
-            dropped += len(group)
-            continue
+            top = max(rank(e.source) for e in group)
+            trusted = [e for e in group if rank(e.source) == top]
+            if len({e.label for e in trusted}) > 1:
+                dropped += len(group)
+                continue
+            group = trusted + [e for e in group if e not in trusted]
         kept.append(group[0])
         dropped += len(group) - 1
     return kept, dropped
