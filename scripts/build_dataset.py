@@ -6,6 +6,8 @@ Sources (all optional except UCI; a missing source is reported, not fatal):
 - SMS Phishing Dataset (Mishra & Soni 2022), CC BY 4.0. Its host blocks scripted downloads: download
   Dataset_5971.zip by hand from https://data.mendeley.com/datasets/f45bkkt8pr/1 into data/raw/mishra/.
 - Hand-written cases in data/handwritten/*.jsonl (one Example per line, without "id").
+- Synthetic cases in data/synthetic/*.jsonl (scripts/generate_synthetic.py), tagged synthetic=True so
+  results can be reported with and without them.
 
 Mishra & Soni is largely built on UCI and relabels part of its spam class as smishing. A text that two
 sources label differently keeps the more trusted label (see source_rank); one the most trusted source
@@ -49,6 +51,7 @@ from scamcheck.dataset import (
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 HANDWRITTEN = ROOT / "data" / "handwritten"
+SYNTHETIC = ROOT / "data" / "synthetic"
 OUT = ROOT / "data" / "processed" / "examples.jsonl"
 SPLIT = ROOT / "data" / "split.json"
 HUMAN_LABELS = ROOT / "data" / "human_labels.jsonl"
@@ -125,15 +128,17 @@ def load_mishra() -> list[Example]:
     return out
 
 
-def load_handwritten() -> list[Example]:
+def load_jsonl_dir(folder: Path, kind: str, synthetic: bool) -> list[Example]:
+    """One Example per line, without "id". Extra fields (e.g. a synthetic case's dimensions) are ignored."""
     out = []
-    for path in sorted(HANDWRITTEN.glob("*.jsonl")):
+    for path in sorted(folder.glob("*.jsonl")):
         with path.open(encoding="utf-8") as f:
             for n, line in enumerate(f, 1):
                 if not line.strip():
                     continue
                 row = json.loads(line)
-                row.setdefault("source", f"handwritten:{path.stem}")
+                row.setdefault("source", f"{kind}:{path.stem}")
+                row["synthetic"] = synthetic
                 row["id"] = example_id(row["source"], row["text"])
                 try:
                     out.append(Example.model_validate(row))
@@ -146,7 +151,12 @@ def main() -> None:
     argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     ).parse_args()
-    loaded = load_uci() + load_mishra() + load_handwritten()
+    loaded = (
+        load_uci()
+        + load_mishra()
+        + load_jsonl_dir(HANDWRITTEN, "handwritten", synthetic=False)
+        + load_jsonl_dir(SYNTHETIC, "synthetic", synthetic=True)
+    )
     examples, dropped = dedupe(loaded, rank=source_rank)
     print(f"loaded {len(loaded)}, removed {dropped} duplicates or conflicting labels, kept {len(examples)}")
 

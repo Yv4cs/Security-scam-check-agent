@@ -40,13 +40,18 @@ src/scamcheck/
   models.py    shared data shapes and verdicts
   dataset.py   labelled examples, the leak-free split and label corrections
   rules.py     rules-only baseline: the bar every later system has to beat
+  checks.py    deterministic checks, e.g. a named organisation linking to a site it does not use
+  official.json  organisations often impersonated in Australia and the domains they really use
+  verdict.py   combines rules and checks; a failed check never yields NO_RED_FLAGS_FOUND
+  synthetic.py synthetic SMS labelled by construction, with genuine counterparts for every scam
   metrics.py   miss rate first, then false alarms
-  llm.py       client for a local OpenAI-compatible model server
+  llm.py       client for a local or free-tier OpenAI-compatible model server; keys from the environment
 scripts/
   build_dataset.py   download sources, split, apply corrected labels
   prelabel_spam.py   first-pass labels from a local model, plus a sheet for hand review
   review.py          review a sheet in the terminal, one key per message
   import_review.py   import hand-checked labels from the review sheets
+  generate_synthetic.py  synthetic Australian SMS from a local model, checked by code
   evaluate.py        score a system on one split
 tests/
 ```
@@ -63,6 +68,9 @@ tests/
 uv run python scripts/build_dataset.py
 uv run python scripts/evaluate.py --system rules --split dev
 ```
+
+Synthetic messages are tagged and reported as their own group: they show whether known patterns are
+handled and genuine notices left alone, not how many real scams are caught.
 
 Labels checked by hand win everywhere. Labels from a model are used for training only, so dev and test
 scores rest on labels a person has checked. The test split is run once, at the end.
