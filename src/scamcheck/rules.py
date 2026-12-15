@@ -77,6 +77,9 @@ PAYMENT = _words(
     "hoàn tiền",
     "chuyển khoản",
 )
+# "Cancel your order for a full refund" states a policy; "claim your refund" is a lure. A refund the person
+# gets by cancelling, within one clause, is not read as a payment lure.
+REFUND_ON_CANCEL = re.compile(r"(?i)\bcancel\w*\b[^.!?\n]{0,40}\brefund\b")
 PRIZE = _words(
     "you(?:'ve| have)? won",
     "winner",
@@ -142,10 +145,11 @@ def check(text: str) -> RulesResult:
             flags.append("link_lookalike_characters")
         if url.was_obfuscated:
             flags.append("link_obfuscated")
+    if PAYMENT.search(REFUND_ON_CANCEL.sub(" ", clean)):
+        flags.append("asks_for_payment")
     for name, pattern in (
         ("urgency", URGENCY),
         ("asks_for_credentials", CREDENTIALS),
-        ("asks_for_payment", PAYMENT),
         ("prize", PRIZE),
         ("call_to_action", CALL_TO_ACTION),
     ):

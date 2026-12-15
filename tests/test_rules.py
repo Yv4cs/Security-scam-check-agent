@@ -97,3 +97,10 @@ def test_something_waiting_behind_a_number_to_call_is_suspicious(text):
 )
 def test_genuine_new_message_notices_are_not_flagged(text):
     assert check(text).verdict == Verdict.NO_RED_FLAGS_FOUND
+
+
+def test_a_refund_for_cancelling_is_not_a_payment_lure():
+    genuine = "Amazon: your order is delayed. If you would like to cancel it for a full refund, call us on 1300 975 708."
+    assert "asks_for_payment" not in check(genuine).flags
+    assert check(genuine).verdict == Verdict.NO_RED_FLAGS_FOUND
+    assert "asks_for_payment" in check("You are owed $48.84. Claim your refund at http://203.0.113.9/r").flags
