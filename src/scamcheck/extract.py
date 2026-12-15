@@ -101,7 +101,7 @@ def _make_url(raw: str, scheme: str | None, host: str, rest: str, obfuscated: bo
         if not parts.suffix or not parts.domain:
             return None  # "file.txt", "e.g", version numbers and similar
         registered = parts.top_domain_under_public_suffix
-    url = f"{scheme or 'http://'}{host}{rest}"
+    url = f"{(scheme or 'http://').lower()}{host}{rest}"  # old SMS spam is often all caps: HTTP://WWW...
     try:
         ascii_host = host.encode("idna").decode("ascii")
     except UnicodeError:

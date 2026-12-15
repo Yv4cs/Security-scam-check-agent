@@ -88,3 +88,8 @@ def test_email_inside_a_link_keeps_the_whole_link():
 
 def test_email_local_part_that_looks_like_a_domain_is_not_a_link():
     assert hosts("Write to help.online@service-au.com") == []
+
+
+def test_upper_case_scheme_is_normalised_and_collapsed():
+    urls = extract_urls("LOG ONTO HTTP://WWW.URAWINNER.COM/Claim or http://www.urawinner.com/Claim")
+    assert [u.url for u in urls] == ["http://www.urawinner.com/Claim"]  # the path keeps its case
