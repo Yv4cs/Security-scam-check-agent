@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "about": "Australian phone numbers the ACMA reserves for TV shows, films and other creative works: they are never issued to anyone, so synthetic messages can carry them without pointing at a real person or business. Source: acma.gov.au, 'Phone numbers for use in TV shows, films and creative works'. Geographic entries are prefixes followed by any four digits.",
+  "geographic_prefixes": [
+    "02 5550", "02 7010",
+    "03 5550", "03 7010",
+    "07 5550", "07 7010",
+    "08 5550", "08 7010"
+  ],
+  "mobile": [
+    "0491 570 006", "0491 570 156", "0491 570 157", "0491 570 158", "0491 570 159",
+    "0491 570 110", "0491 570 313", "0491 570 737", "0491 571 266", "0491 571 491",
+    "0491 571 804", "0491 572 549", "0491 572 665", "0491 572 983", "0491 573 770",
+    "0491 573 087", "0491 574 118", "0491 574 632", "0491 575 254", "0491 575 789",
+    "0491 576 398", "0491 576 801", "0491 577 426", "0491 577 644", "0491 578 957",
+    "0491 578 148", "0491 578 888", "0491 579 212", "0491 579 760", "0491 579 455"
+  ],
+  "freephone": ["1800 160 401", "1800 975 707", "1800 975 708", "1800 975 709", "1800 975 710", "1800 975 711"],
+  "local_rate": ["1300 975 707", "1300 975 708", "1300 975 709", "1300 975 710", "1300 975 711"]
+}

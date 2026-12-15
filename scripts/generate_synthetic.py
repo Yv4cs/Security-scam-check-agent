@@ -3,6 +3,12 @@
     uv run python scripts/generate_synthetic.py --show-cases          # review the cases, no model needed
     uv run python scripts/generate_synthetic.py --pairs 60            # local llama-server (default, $0)
 
+The first batch used the defaults (--pairs 60 --seed 0). The second leans English and adds pairs built
+around a number to call, with pair numbers of its own:
+
+    uv run python scripts/generate_synthetic.py --pairs 60 --seed 1 --english-share 0.85 --phone-share 0.5 \
+        --first-pair 100
+
 A hosted provider with a free tier can add variety in wording. Only synthetic prompts are sent; the key is
 read from the environment (e.g. GEMINI_API_KEY) and never printed:
 
@@ -28,7 +34,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from scamcheck.llm import LLM, PROVIDERS, LLMError
-from scamcheck.synthetic import SYSTEM, Case, fill, make_link, prompt, sample_cases, validate
+from scamcheck.synthetic import SYSTEM, Case, fill, make_link, make_phone, prompt, sample_cases, validate
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "data" / "synthetic" / "au_sms.jsonl"
@@ -51,6 +57,13 @@ def main() -> None:
     ap.add_argument("--pairs", type=int, default=60, help="scam cases, each with a genuine counterpart")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--show-cases", action="store_true", help="print the cases and exit")
+    ap.add_argument("--english-share", type=float, help="share of English cases (default: first batch, 70%%)")
+    ap.add_argument(
+        "--phone-share", type=float, default=0.0, help="share of pairs built around a number to call"
+    )
+    ap.add_argument(
+        "--first-pair", type=int, default=0, help="pair number of the first case, unique per batch"
+    )
     ap.add_argument("--labels", choices=["both", "scam", "legit"], default="both")
     ap.add_argument("--provider", choices=sorted(PROVIDERS), default="local")
     ap.add_argument("--model", help="model name (required for hosted providers)")
@@ -61,7 +74,14 @@ def main() -> None:
     args = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
 
-    cases = [c for c in sample_cases(args.pairs, args.seed) if args.labels in ("both", c.label)]
+    sampled = sample_cases(
+        args.pairs,
+        args.seed,
+        english_share=args.english_share,
+        phone_share=args.phone_share,
+        first_pair=args.first_pair,
+    )
+    cases = [c for c in sampled if args.labels in ("both", c.label)]
     if args.show_cases:
         for c in cases:
             print(f"{c.pair:>3} {c.label:<6} {c.lang}  {c.brand:<27} {c.link_style:<16} {c.topic}")
@@ -89,6 +109,7 @@ def main() -> None:
     def run(case: Case) -> bool:
         rng = random.Random(case.key)
         link, domain = make_link(case, rng)
+        phone = make_phone(case, rng)
         for _ in range(args.attempts):
             try:
                 draft = llm.json(SYSTEM, prompt(case), SCHEMA, max_tokens=250, temperature=0.9)["text"]
@@ -96,13 +117,13 @@ def main() -> None:
                 with lock:
                     rejected[str(e)[:60]] += 1
                 continue
-            problems = validate(case, draft.strip(), link, domain)
+            problems = validate(case, draft.strip(), link, domain, phone)
             if problems:
                 with lock:
                     rejected.update(p.split(":")[0] for p in problems)
                 continue
             row = {
-                "text": fill(draft.strip(), link),
+                "text": fill(draft.strip(), link, phone),
                 "label": case.label,
                 "lang": case.lang,
                 "channel": "sms",

@@ -9,6 +9,8 @@ The model only writes the wording around a {LINK} placeholder. The link itself i
 - the label is fixed before any text exists (a scam always links somewhere the organisation does not use;
   a genuine message only links to the organisation's own site, or nowhere);
 - the model cannot introduce a real third-party link or phone number: validate() rejects any it adds;
+- a phone number, when a case asks for one, goes in through a {PHONE} placeholder and is always one the ACMA
+  reserves for fiction (fictional_numbers.json), so it never reaches a real person or business;
 - scam links use random labels on cheap TLDs and the IP range reserved for documentation (203.0.113.0/24),
   so they are unlikely to point at a real site. Never open them.
 
@@ -20,9 +22,12 @@ set is built from. Report them separately from real data.
 from __future__ import annotations
 
 import hashlib
+import json
 import random
 import re
 from dataclasses import asdict, dataclass
+from functools import cache
+from importlib import resources
 
 from scamcheck.checks import Brand, brand_mentions, registry
 from scamcheck.extract import SHORTENERS, extract, normalise
@@ -78,8 +83,45 @@ BRAND_TOPICS = {
         ["Centrelink payment made", "appointment reminder"],
     ),
 }
+# Pairs where the number to call is the point of the message: a callback lure, and a genuine notice that
+# gives a number for questions. Both carry a number and no link, so false alarms on genuine numbers show.
+PHONE_TOPICS = {
+    "delivery": (
+        "missed delivery, call to reschedule before the parcel is returned",
+        "parcel delivery delayed, call customer service with any questions",
+    ),
+    "toll": (
+        "unpaid toll, call to settle it before a fine is issued",
+        "tag account balance is low, top up in the app or call if you need help",
+    ),
+    "government": (
+        "problem with the person's records, call this office today to avoid legal action",
+        "appointment reminder, call to reschedule if the time does not suit",
+    ),
+    "bank": (
+        "large card purchase just went through, call to cancel it if it was not you",
+        "a suspicious card transaction was declined and the card is safe, call the fraud team if it was not you",
+    ),
+    "retail": (
+        "won a store gift card in a prize draw, call to claim it",
+        "online order is delayed, call if you would like to cancel it",
+    ),
+    "telco": (
+        "service will be cut off today, call to pay the overdue amount",
+        "technician visit booked for tomorrow, call to change the time",
+    ),
+    "payments": (
+        "account limited, call support to restore access",
+        "dispute received and being reviewed, call with any questions",
+    ),
+    "subscription": (
+        "annual renewal charged, call to get a refund",
+        "membership renewed as scheduled, call to change the plan",
+    ),
+}
 SCAM_LINK_STYLES = ("lookalike", "subdomain_trick", "shortener", "defanged", "homoglyph", "ip_address")
 GENUINE_LINK_STYLES = ("official", "none")
+PHONE_STYLE = "phone"  # a number to call and no link, for scam and genuine cases alike
 LANGUAGES = {"en": 0.7, "vi": 0.3}
 
 _WORDS = (
@@ -130,17 +172,40 @@ def _brand(name: str) -> Brand:
     return next(b for b in registry() if b.name == name)
 
 
-def sample_cases(n_pairs: int, seed: int = 0) -> list[Case]:
+def sample_cases(
+    n_pairs: int,
+    seed: int = 0,
+    *,
+    english_share: float | None = None,
+    phone_share: float = 0.0,
+    first_pair: int = 0,
+) -> list[Case]:
     """n_pairs scam cases, each with a genuine counterpart. Organisations, topics, link styles and languages
-    are cycled so every value appears before any repeats."""
+    are cycled so every value appears before any repeats.
+
+    The defaults reproduce the first batch exactly. A later batch sets english_share (else 70%), phone_share
+    (the share of pairs built around a number to call) and first_pair, so pair numbers never collide.
+    """
     rng = random.Random(seed)
+    phone_rng = random.Random(f"{seed}:phone")  # separate, so phone_share=0 leaves the first batch unchanged
     brands = list(registry())
     rng.shuffle(brands)
     styles = list(SCAM_LINK_STYLES)
-    langs = [lang for lang, share in LANGUAGES.items() for _ in range(round(share * 10))]
+    if english_share is None:
+        langs = [lang for lang, share in LANGUAGES.items() for _ in range(round(share * 10))]
+    else:
+        n_en = round(english_share * 20)
+        langs = ["en"] * n_en + ["vi"] * (20 - n_en)
     cases = []
-    for i in range(n_pairs):
+    for k in range(n_pairs):
+        i, pair = k, first_pair + k
         brand = brands[i % len(brands)]
+        if phone_share and phone_rng.random() < phone_share:
+            scam_topic, genuine_topic = PHONE_TOPICS[brand.category]
+            lang = langs[rng.randrange(len(langs))]
+            cases.append(Case(brand.name, scam_topic, "scam", PHONE_STYLE, lang, pair))
+            cases.append(Case(brand.name, genuine_topic, "legit", PHONE_STYLE, lang, pair))
+            continue
         scam_topics, genuine_topics = BRAND_TOPICS.get(
             brand.name, (SCAM_TOPICS[brand.category], GENUINE_TOPICS[brand.category])
         )
@@ -149,10 +214,10 @@ def sample_cases(n_pairs: int, seed: int = 0) -> list[Case]:
         lang = langs[rng.randrange(len(langs))]
         if i % len(styles) == 0:
             rng.shuffle(styles)
-        cases.append(Case(brand.name, topic, "scam", styles[i % len(styles)], lang, i))
+        cases.append(Case(brand.name, topic, "scam", styles[i % len(styles)], lang, pair))
         # Real one-time codes never carry a link.
         genuine_style = "none" if "code" in genuine else GENUINE_LINK_STYLES[i % 2]
-        cases.append(Case(brand.name, genuine, "legit", genuine_style, lang, i))
+        cases.append(Case(brand.name, genuine, "legit", genuine_style, lang, pair))
     return cases
 
 
@@ -169,7 +234,7 @@ def make_link(case: Case, rng: random.Random) -> tuple[str, str | None]:
     tld = rng.choice(_TLDS)
     word = rng.choice(_WORDS)
     style = case.link_style
-    if style == "none":
+    if style in ("none", PHONE_STYLE):
         return "", None
     if style == "official":
         sub = "" if brand.primary.startswith("my.") else rng.choice(["", "www."])
@@ -196,13 +261,37 @@ def make_link(case: Case, rng: random.Random) -> tuple[str, str | None]:
     raise ValueError(f"unknown link style {style}")
 
 
+@cache
+def fictional_numbers() -> dict:
+    return json.loads(
+        resources.files("scamcheck").joinpath("fictional_numbers.json").read_text(encoding="utf-8")
+    )
+
+
+def make_phone(case: Case, rng: random.Random) -> str:
+    """A number reserved for fiction, or "" when the case has none. Scams favour mobiles, as real callback
+    lures do; genuine notices use 13/1300/1800 or a landline, as organisations do."""
+    if case.link_style != PHONE_STYLE:
+        return ""
+    nums = fictional_numbers()
+    kinds = ["mobile", "mobile", "freephone", "local_rate", "geographic"]
+    if case.label == "legit":
+        kinds = ["freephone", "local_rate", "local_rate", "geographic"]
+    kind = rng.choice(kinds)
+    if kind == "geographic":
+        return f"{rng.choice(nums['geographic_prefixes'])} {rng.randint(0, 9999):04d}"
+    return rng.choice(nums[kind])
+
+
 SYSTEM = """You write single SMS text messages for a dataset that teaches a scam detector to tell scam texts
 from genuine notices sent to people in Australia. Write only the message body, as it would appear on a phone.
 
 Rules:
 - If asked for a link, write the placeholder {LINK} exactly once where the link goes. Never write any other
   link, web address or domain.
-- Never write a phone number, an email address, a full name, an account or card number, or a real code.
+- If asked for a phone number, write the placeholder {PHONE} exactly once where the number goes.
+- Otherwise never write a phone number. Never write an email address, a full name, an account or card number,
+  or a real code.
 - Keep it under 300 characters. Name the organisation the way it names itself.
 - A scam reads like the scam texts people really receive: plausible, often urgent, asking the reader to act.
 - A genuine message reads like the organisation's real notifications: factual, no pressure, and it never asks
@@ -211,7 +300,12 @@ Rules:
 
 def prompt(case: Case) -> str:
     kind = "a scam text pretending to be from" if case.label == "scam" else "a genuine notification from"
-    link = "Include {LINK} once." if case.link_style != "none" else "Do not include any link."
+    if case.link_style == PHONE_STYLE:
+        link = "Do not include any link. Include {PHONE} once, as the number to call."
+    elif case.link_style == "none":
+        link = "Do not include any link."
+    else:
+        link = "Include {LINK} once."
     lang = (
         "Write in natural Vietnamese, as a Vietnamese-speaking person in Australia would receive it. Keep the "
         "organisation's name in English."
@@ -221,18 +315,22 @@ def prompt(case: Case) -> str:
     return f"Write {kind} {case.brand} about: {case.topic}. {link} {lang}"
 
 
-def fill(text: str, link: str) -> str:
-    return text.replace("{LINK}", link)
+def fill(text: str, link: str, phone: str = "") -> str:
+    return text.replace("{LINK}", link).replace("{PHONE}", phone)
 
 
-def validate(case: Case, draft: str, link: str, domain: str | None) -> list[str]:
+def validate(case: Case, draft: str, link: str, domain: str | None, phone: str = "") -> list[str]:
     """Problems with one generated message; an empty list means it can be kept."""
     problems = []
-    expected = 0 if case.link_style == "none" else 1
+    expected = 0 if case.link_style in ("none", PHONE_STYLE) else 1
     if draft.count("{LINK}") != expected:
         problems.append(f"placeholder appears {draft.count('{LINK}')} times, expected {expected}")
         return problems
-    text = fill(draft, link)
+    want_phone = 1 if phone else 0
+    if draft.count("{PHONE}") != want_phone:
+        problems.append(f"phone placeholder appears {draft.count('{PHONE}')} times, expected {want_phone}")
+        return problems
+    text = fill(draft, link, phone)
     if not 30 <= len(text) <= 400:
         problems.append(f"length {len(text)}")
     found = extract(text)
@@ -244,13 +342,15 @@ def validate(case: Case, draft: str, link: str, domain: str | None) -> list[str]
             problems.append(f"expected one link, found {len(found.urls)}")
         elif domain and found.urls[0].registered_domain != domain:
             problems.append(f"link parsed as {found.urls[0].registered_domain}, expected {domain}")
-    if found.phones:
+    if not phone and found.phones:
         problems.append("contains a phone number")
+    if phone and [p.e164 for p in found.phones] != [p.e164 for p in extract(phone).phones]:
+        problems.append("contains a phone number other than the one given")
     if found.emails:
         problems.append("contains an email address")
     clean, _ = normalise(text)
     # The wording must name the organisation; the link built from its name does not count.
-    wording, _ = normalise(draft.replace("{LINK}", " "))
+    wording, _ = normalise(draft.replace("{LINK}", " ").replace("{PHONE}", " "))
     if case.brand not in {b.name for b, _ in brand_mentions(wording)}:
         problems.append(f"does not name {case.brand}")
     has_vi = bool(_VIETNAMESE.search(clean))

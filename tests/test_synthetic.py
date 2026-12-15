@@ -6,10 +6,13 @@ from scamcheck.checks import brand_links
 from scamcheck.models import CheckStatus
 from scamcheck.synthetic import (
     GENUINE_LINK_STYLES,
+    PHONE_STYLE,
     SCAM_LINK_STYLES,
     Case,
+    fictional_numbers,
     fill,
     make_link,
+    make_phone,
     sample_cases,
     validate,
 )
@@ -80,3 +83,31 @@ def test_vietnamese_message_passes():
     link, domain = make_link(c, random.Random(c.key))
     draft = "Australia Post: Bưu kiện của bạn đang bị giữ do thiếu địa chỉ. Vui lòng cập nhật tại {LINK}"
     assert validate(c, draft, link, domain) == []
+
+
+def test_first_batch_is_unchanged_by_the_new_options():
+    assert sample_cases(20, seed=0) == sample_cases(20, seed=0, phone_share=0.0, first_pair=0)
+
+
+def test_phone_pairs_carry_a_fictional_number_and_no_link():
+    cases = sample_cases(40, seed=1, english_share=0.85, phone_share=0.5, first_pair=100)
+    phone_cases = [c for c in cases if c.link_style == PHONE_STYLE]
+    assert phone_cases and {c.label for c in phone_cases} == {"scam", "legit"}
+    assert min(c.pair for c in cases) == 100
+    numbers = fictional_numbers()
+    reserved = set(numbers["mobile"] + numbers["freephone"] + numbers["local_rate"])
+    for c in phone_cases:
+        rng = random.Random(c.key)
+        assert make_link(c, rng) == ("", None)
+        phone = make_phone(c, rng)
+        assert phone in reserved or phone[:7] in numbers["geographic_prefixes"]
+
+
+def test_phone_validation_accepts_only_the_given_number():
+    c = Case("NAB", "card purchase", "legit", PHONE_STYLE, "en", 100)
+    phone = "1300 975 707"
+    ok = "NAB: we declined a suspicious card payment. If it wasn't you, call us on {PHONE}."
+    assert validate(c, ok, "", None, phone) == []
+    assert "phone placeholder" in validate(c, "NAB: we declined a card payment.", "", None, phone)[0]
+    extra = "NAB: declined a payment. Call {PHONE} or 0412 345 678."
+    assert "contains a phone number other than the one given" in validate(c, extra, "", None, phone)
