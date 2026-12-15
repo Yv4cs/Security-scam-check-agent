@@ -97,6 +97,19 @@ CALL_TO_ACTION = _words(
 CALL_NUMBER = re.compile(
     r"(?i)\b(?:call|ring|phone|dial|speak to|gọi|liên hệ)\b[^.!?\n\d]{0,40}?(\+?\d[\d \-]*\d)"
 )
+# "You have 1 new voicemail", "a delivery we could not make", "unredeemed points": something waiting for the
+# person. Genuine carriers and couriers send these too, so this counts only next to a full number to call: a
+# callback lure, where the call itself reaches the scammer or costs money.
+PENDING = _words(
+    "(?:new|important|urgent) (?:voice ?mail|message)s?",
+    "messages? (?:waiting|awaiting)",
+    "awaiting (?:your )?collection",
+    "un-?redeemed",
+    "customer service announcement",
+    "tried to (?:make a )?deliver(?:y)?",
+    "tin nhắn mới",
+    "đang chờ",
+)
 # UK premium-rate numbers (09...) and short codes appear throughout the public corpora.
 PREMIUM_NUMBER = re.compile(r"(?<!\d)09\d{8,9}(?!\d)|\b(?:txt|text|send)\s+\w+\s+to\s+\d{5}\b", re.IGNORECASE)
 
@@ -144,6 +157,10 @@ def check(text: str) -> RulesResult:
         flags.append("login_prompt")
     if asks_to_call_a_number(clean):
         flags.append("call_a_number")
+    if PENDING.search(clean):
+        flags.append("pending_message")
+        if "call_a_number" in flags:
+            flags.append("callback_lure")
     if PREMIUM_NUMBER.search(clean):
         flags.append("premium_number_or_shortcode")
 
@@ -152,9 +169,15 @@ def check(text: str) -> RulesResult:
     if "login_prompt" in flags and unknown_link:
         flags.append("login_via_unknown_link")
     strong = {"link_ip_host", "link_lookalike_characters", "link_obfuscated", "premium_number_or_shortcode"}
-    weak = {"call_to_action", "call_a_number", "login_prompt"}
+    weak = {"call_to_action", "call_a_number", "login_prompt", "pending_message"}
     acts = {"call_to_action", "call_a_number"} & set(flags)
-    lure = {"asks_for_credentials", "login_via_unknown_link", "asks_for_payment", "prize"} & set(flags)
+    lure = {
+        "asks_for_credentials",
+        "login_via_unknown_link",
+        "asks_for_payment",
+        "prize",
+        "callback_lure",
+    } & set(flags)
 
     if strong & set(flags) and (lure or "urgency" in flags):
         verdict = Verdict.SCAM

@@ -73,3 +73,27 @@ def test_calling_a_number_needs_a_full_number_after_the_verb():
     assert not asks_to_call_a_number("In an emergency call 000.")
     assert not asks_to_call_a_number("I'll call you at 10:30 tomorrow")
     assert not asks_to_call_a_number("call2optout 08001950382")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "You have 1 new voicemail. Please call 0871 918 1503.",
+        "We tried to make a delivery to you but were unable to do so, please call 0480 123 456 to re-schedule.",
+    ],
+)
+def test_something_waiting_behind_a_number_to_call_is_suspicious(text):
+    result = check(text)
+    assert "callback_lure" in result.flags
+    assert result.verdict == Verdict.SUSPICIOUS
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "myGov: You have a new message in your myGov inbox. Please log in to your account to view the details.",
+        "You have 1 new voicemail. Call 101 to listen.",
+    ],
+)
+def test_genuine_new_message_notices_are_not_flagged(text):
+    assert check(text).verdict == Verdict.NO_RED_FLAGS_FOUND
