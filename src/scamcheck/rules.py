@@ -92,8 +92,17 @@ PRIZE = _words(
 CALL_TO_ACTION = _words(
     "click", "tap", "visit", "go to", "call now", "reply", "txt", "text back", "nhấp", "bấm"
 )
+# "Call 0800 123 4567 to claim": a prize with no link often asks for a phone call instead. The number has to
+# follow the verb within one clause, and needs 8 digits or more so that "call 000" or a time does not count.
+CALL_NUMBER = re.compile(
+    r"(?i)\b(?:call|ring|phone|dial|speak to|gọi|liên hệ)\b[^.!?\n\d]{0,40}?(\+?\d[\d \-]*\d)"
+)
 # UK premium-rate numbers (09...) and short codes appear throughout the public corpora.
 PREMIUM_NUMBER = re.compile(r"(?<!\d)09\d{8,9}(?!\d)|\b(?:txt|text|send)\s+\w+\s+to\s+\d{5}\b", re.IGNORECASE)
+
+
+def asks_to_call_a_number(text: str) -> bool:
+    return any(sum(c.isdigit() for c in m.group(1)) >= 8 for m in CALL_NUMBER.finditer(text))
 
 
 def asks_for_secret(text: str) -> bool:
@@ -133,6 +142,8 @@ def check(text: str) -> RulesResult:
         flags.append("asks_for_credentials")
     if LOGIN.search(clean):
         flags.append("login_prompt")
+    if asks_to_call_a_number(clean):
+        flags.append("call_a_number")
     if PREMIUM_NUMBER.search(clean):
         flags.append("premium_number_or_shortcode")
 
@@ -141,12 +152,13 @@ def check(text: str) -> RulesResult:
     if "login_prompt" in flags and unknown_link:
         flags.append("login_via_unknown_link")
     strong = {"link_ip_host", "link_lookalike_characters", "link_obfuscated", "premium_number_or_shortcode"}
-    weak = {"call_to_action", "login_prompt"}
+    weak = {"call_to_action", "call_a_number", "login_prompt"}
+    acts = {"call_to_action", "call_a_number"} & set(flags)
     lure = {"asks_for_credentials", "login_via_unknown_link", "asks_for_payment", "prize"} & set(flags)
 
     if strong & set(flags) and (lure or "urgency" in flags):
         verdict = Verdict.SCAM
-    elif lure and (has_link or "urgency" in flags or "call_to_action" in flags):
+    elif lure and (has_link or "urgency" in flags or acts):
         verdict = Verdict.SCAM if "urgency" in flags else Verdict.SUSPICIOUS
     elif len(set(flags) - weak) >= 2 or strong & set(flags):
         verdict = Verdict.SUSPICIOUS

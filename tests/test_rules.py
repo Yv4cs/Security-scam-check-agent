@@ -1,7 +1,7 @@
 import pytest
 
 from scamcheck.models import Verdict
-from scamcheck.rules import asks_for_secret, check
+from scamcheck.rules import asks_for_secret, asks_to_call_a_number, check
 
 GENUINE = [
     (
@@ -47,3 +47,29 @@ def test_asking_for_a_secret_needs_an_ask_and_no_negation():
     assert not asks_for_secret("your one-time code is 123456")
     assert not asks_for_secret("we will never ask you to share your PIN")
     assert not asks_for_secret("Đừng bao giờ gửi mã OTP cho bất kỳ ai")
+
+
+def test_a_prize_with_a_number_to_call_is_suspicious():
+    text = "Congratulations, you have WON a $1000 gift card! Call 0412 345 678 to claim."
+    result = check(text)
+    assert "call_a_number" in result.flags
+    assert result.verdict == Verdict.SUSPICIOUS
+
+
+def test_a_prize_with_a_number_to_call_and_urgency_is_scam():
+    text = "You are a winner! Call 1800 123 456 immediately to claim your prize."
+    assert check(text).verdict == Verdict.SCAM
+
+
+def test_a_number_to_call_alone_is_not_a_red_flag():
+    assert check("Your car is ready for pickup. Call us on 03 9123 4567 if you have questions.").verdict == (
+        Verdict.NO_RED_FLAGS_FOUND
+    )
+
+
+def test_calling_a_number_needs_a_full_number_after_the_verb():
+    assert asks_to_call_a_number("Please call FREEPHONE 0808 145 4742 between 9am-11pm")
+    assert asks_to_call_a_number("Hãy gọi ngay 0912345678 để nhận thưởng")
+    assert not asks_to_call_a_number("In an emergency call 000.")
+    assert not asks_to_call_a_number("I'll call you at 10:30 tomorrow")
+    assert not asks_to_call_a_number("call2optout 08001950382")
