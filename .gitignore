@@ -10,5 +10,6 @@ build/
 # Datasets, model weights and run outputs: large or licensed, rebuilt by scripts
 data/raw/
 data/interim/
+data/processed/
 models/
 runs/
