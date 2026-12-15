@@ -223,6 +223,22 @@ def _trim_glued(host: str) -> str | None:
     return None
 
 
+_TITLE_WORD = re.compile(r"[A-Z][a-z]+")
+
+
+def _sentence_glue(host: str, scheme: str | None, path: str) -> bool:
+    """Two sentences with no space between them: "over payment.Click the link", "Hello.How are you".
+
+    Many new top-level domains are ordinary words (.click, .how, .win), so these read as links. A bare
+    host whose last part is a capitalised word is taken as text, unless that word is a common domain
+    ending written in title case ("Auspost.Com").
+    """
+    if scheme or path or host.lower().startswith("www."):
+        return False
+    last = host.rsplit(".", 1)[-1]
+    return bool(_TITLE_WORD.fullmatch(last)) and last.lower() not in _SPACED_TLDS
+
+
 def extract_urls(text: str) -> list[Url]:
     clean, obfuscated = normalise(text)
     found: dict[str, Url] = {}
@@ -233,6 +249,8 @@ def extract_urls(text: str) -> list[Url]:
         path = path.rstrip(_TRAILING_PUNCT)
         if not scheme and (cut := _www_cut(host)):
             raw, host = raw[cut:], host[cut:]
+        if _sentence_glue(host, scheme, path):
+            continue
         url = _make_url(raw, scheme, host, path, obfuscated)
         if url is None and (scheme or host.lower().startswith("www.")):
             trimmed = _trim_glued(host)

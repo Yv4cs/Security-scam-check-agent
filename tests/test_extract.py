@@ -147,3 +147,15 @@ def test_word_glued_before_www_is_dropped():
     (url,) = extract_urls("verify your account details.www.97bmo.tk")
     assert url.host == "www.97bmo.tk"
     assert url.raw == "www.97bmo.tk"
+
+
+def test_sentences_glued_without_a_space_are_not_links():
+    text = "A refund is due to over payment.Click the secure link http:// 103.208.86.96 to claim"
+    assert hosts(text) == ["103.208.86.96"]
+    assert hosts("Hello.How u doing? Quiz.Win a prize") == []
+
+
+def test_title_case_links_still_count():
+    assert hosts("Visit Auspost.Com.Au today") == ["auspost.com.au"]
+    assert hosts("Claim at Prize-Draw.Click/now") == ["prize-draw.click"]  # a path makes it a link
+    assert hosts("Go to https://Prize.Win") == ["prize.win"]
