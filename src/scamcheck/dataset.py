@@ -14,12 +14,15 @@ the same split.
 
 from __future__ import annotations
 
+import csv
 import hashlib
+import io
 import json
 import re
 import unicodedata
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -27,6 +30,7 @@ from pydantic import BaseModel
 
 Label = Literal["scam", "spam", "legit"]
 Split = Literal["train", "dev", "test"]
+LABELS: tuple[Label, ...] = ("scam", "spam", "legit")
 
 SPLIT_SHARES: dict[Split, float] = {"train": 0.6, "dev": 0.2, "test": 0.2}
 
@@ -39,11 +43,18 @@ class Example(BaseModel):
     lang: str = "en"
     channel: Literal["sms", "email", "chat"] = "sms"
     synthetic: bool = False
+    # Who set the label: the original corpus, a local model (train only) or a person.
+    label_by: Literal["source", "model", "human"] = "source"
 
 
 _DIGITS = re.compile(r"\d+")
 _NON_WORD = re.compile(r"[^\w\s]")
 _SPACE = re.compile(r"\s+")
+
+
+def text_key(text: str) -> str:
+    """Key under which two messages count as the same text: case and spacing are ignored."""
+    return _SPACE.sub(" ", unicodedata.normalize("NFKC", text)).strip().lower()
 
 
 def template_key(text: str) -> str:
@@ -65,7 +76,7 @@ def dedupe(examples: Iterable[Example]) -> tuple[list[Example], int]:
     by_text: dict[str, list[Example]] = defaultdict(list)
     order: list[str] = []
     for ex in examples:
-        key = _SPACE.sub(" ", unicodedata.normalize("NFKC", ex.text)).strip().lower()
+        key = text_key(ex.text)
         if key not in by_text:
             order.append(key)
         by_text[key].append(ex)
@@ -127,3 +138,94 @@ def read_jsonl(path: Path) -> list[Example]:
 
 def load_split(path: Path) -> dict[str, Split]:
     return json.loads(path.read_text(encoding="utf-8"))["splits"]
+
+
+def read_labels(path: Path) -> dict[str, Label]:
+    """id -> label from a JSONL file of {"id": ..., "label": ...} rows. A missing file gives no labels."""
+    if not path.exists():
+        return {}
+    out: dict[str, Label] = {}
+    with path.open(encoding="utf-8") as f:
+        for n, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row.get("label") not in LABELS:
+                raise ValueError(f"{path.name}:{n}: label must be one of {', '.join(LABELS)}")
+            out[row["id"]] = row["label"]
+    return out
+
+
+def write_labels(path: Path, labels: dict[str, Label]) -> None:
+    """Only ids and labels, sorted by id: no message text, and diffs stay small."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        for id_, label in sorted(labels.items()):
+            f.write(json.dumps({"id": id_, "label": label}) + "\n")
+
+
+def apply_labels(
+    examples: Iterable[Example],
+    splits: dict[str, Split],
+    human: dict[str, Label],
+    model: dict[str, Label],
+) -> list[Example]:
+    """Relabel examples. A human label always wins. A model label is used only in train: dev and test
+    scores must rest on labels a person has checked."""
+    out = []
+    for ex in examples:
+        if ex.id in human:
+            ex = ex.model_copy(update={"label": human[ex.id], "label_by": "human"})
+        elif ex.id in model and splits.get(ex.id) == "train":
+            ex = ex.model_copy(update={"label": model[ex.id], "label_by": "model"})
+        out.append(ex)
+    return out
+
+
+@dataclass
+class Review:
+    labels: dict[str, Label] = field(default_factory=dict)
+    problems: list[str] = field(default_factory=list)
+    recovered: int = 0  # rows whose id was damaged (e.g. by a spreadsheet) and were matched by their text
+    blank: int = 0
+
+
+def parse_review(sheet: str, examples: Iterable[Example]) -> Review:
+    """Read a review sheet with columns id, text and human_label. A blank human_label is not reviewed yet.
+
+    Spreadsheet programs turn ids such as 087881356340 or 55e556587590 into numbers, so a row whose id is
+    unknown is matched by its text instead.
+    """
+    review = Review()
+    first_line = sheet.split("\n", 1)[0]
+    # Some spreadsheet locales save CSV with semicolons.
+    delimiter = ";" if first_line.count(";") > first_line.count(",") else ","
+    reader = csv.DictReader(io.StringIO(sheet), delimiter=delimiter)
+    missing = {"id", "text", "human_label"} - set(reader.fieldnames or [])
+    if missing:
+        review.problems.append(f"missing column(s): {', '.join(sorted(missing))}")
+        return review
+
+    by_id = {ex.id: ex for ex in examples}
+    by_text = {text_key(ex.text): ex.id for ex in by_id.values()}
+    for row in reader:
+        line = reader.line_num
+        value = (row["human_label"] or "").strip().lower()
+        if not value:
+            review.blank += 1
+            continue
+        if value not in LABELS:
+            review.problems.append(f"line {line}: '{value}' is not one of {', '.join(LABELS)}")
+            continue
+        id_ = (row["id"] or "").strip()
+        if id_ not in by_id:
+            id_ = by_text.get(text_key(row["text"] or ""), "")
+            if not id_:
+                review.problems.append(f"line {line}: neither the id nor the text matches a known message")
+                continue
+            review.recovered += 1
+        if review.labels.get(id_, value) != value:
+            review.problems.append(f"line {line}: {id_} already has the label '{review.labels[id_]}'")
+            continue
+        review.labels[id_] = value  # type: ignore[assignment]
+    return review

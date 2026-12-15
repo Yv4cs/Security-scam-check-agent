@@ -10,6 +10,11 @@ Sources (all optional except UCI; a missing source is reported, not fatal):
 Every archive is checked against a SHA-256 before it is opened. The split is written once; re-running
 with an existing data/split.json keeps every assignment it already holds and only places new examples.
 
+Labels are then corrected, after the split is fixed so that relabelling never moves a message:
+
+- data/human_labels.jsonl (from scripts/import_review.py) wins everywhere.
+- data/labels/*.jsonl (from a local model, e.g. scripts/prelabel_spam.py) is used in train only.
+
     uv run python scripts/build_dataset.py
 """
 
@@ -26,13 +31,24 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
-from scamcheck.dataset import Example, assign_splits, dedupe, example_id, template_key, write_jsonl
+from scamcheck.dataset import (
+    Example,
+    apply_labels,
+    assign_splits,
+    dedupe,
+    example_id,
+    read_labels,
+    template_key,
+    write_jsonl,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 HANDWRITTEN = ROOT / "data" / "handwritten"
 OUT = ROOT / "data" / "processed" / "examples.jsonl"
 SPLIT = ROOT / "data" / "split.json"
+HUMAN_LABELS = ROOT / "data" / "human_labels.jsonl"
+MODEL_LABELS = ROOT / "data" / "labels"
 
 UCI_URL = "https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip"
 UCI_SHA256 = "1587ea43e58e82b14ff1f5425c88e17f8496bfcdb67a583dbff9eefaf9963ce3"
@@ -131,6 +147,21 @@ def main() -> None:
     splits = {
         ex.id: existing.get(ex.id) or known.get(template_key(ex.text)) or fresh[ex.id] for ex in examples
     }
+
+    human = read_labels(HUMAN_LABELS)
+    model = {}
+    for path in sorted(MODEL_LABELS.glob("*.jsonl")):
+        model.update(read_labels(path))
+    ids = {ex.id for ex in examples}
+    for name, labels in (("human", human), ("model", model)):
+        unknown = len(labels.keys() - ids)
+        if unknown:
+            print(f"warning: {unknown} {name} labels name messages that are not in the dataset")
+    examples = apply_labels(examples, splits, human, model)
+    by = Counter(ex.label_by for ex in examples)
+    print(
+        f"labels: {by['human']} by a person, {by['model']} by a model (train only), {by['source']} as published"
+    )
 
     write_jsonl(OUT, examples)
     SPLIT.write_text(

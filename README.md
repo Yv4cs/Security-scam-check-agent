@@ -38,5 +38,24 @@ src/scamcheck/
   extract.py   links (including defanged ones), phone numbers and email addresses in a message
   redact.py    removes personal data before any external call
   models.py    shared data shapes and verdicts
+  dataset.py   labelled examples, the leak-free split and label corrections
+  rules.py     rules-only baseline: the bar every later system has to beat
+  metrics.py   miss rate first, then false alarms
+  llm.py       client for a local OpenAI-compatible model server
+scripts/
+  build_dataset.py   download sources, split, apply corrected labels
+  prelabel_spam.py   first-pass labels from a local model, plus a sheet for hand review
+  import_review.py   import hand-checked labels from the review sheets
+  evaluate.py        score a system on one split
 tests/
 ```
+
+## Data
+
+```bash
+uv run python scripts/build_dataset.py
+uv run python scripts/evaluate.py --system rules --split dev
+```
+
+Labels checked by hand win everywhere. Labels from a model are used for training only, so dev and test
+scores rest on labels a person has checked. The test split is run once, at the end.
