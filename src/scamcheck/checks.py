@@ -26,6 +26,29 @@ from scamcheck.reputation import ReputationError, Service, lookup_form
 
 
 @dataclass(frozen=True)
+class OfficialPhone:
+    number: str  # as the organisation writes it, e.g. "13 22 65"
+    purpose: str  # what the page says the number is for
+
+
+@dataclass(frozen=True)
+class Channels:
+    """Where a person can check a message with the organisation itself, never through the message.
+
+    status is "listed" (numbers read from the contact page), "no_general_number" (page read, help is by chat
+    or form) or "unverified" (page not read yet). Organisations use many more numbers than these, so a number
+    missing here is never evidence of a scam.
+    """
+
+    website: str
+    status: str
+    phones: tuple[OfficialPhone, ...] = ()
+    contact_page: str | None = None
+    checked: str | None = None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
 class Brand:
     name: str
     category: str
@@ -33,6 +56,7 @@ class Brand:
     primary: str  # the main website, e.g. auspost.com.au
     any_gov_au: bool
     pattern: re.Pattern[str]
+    channels: Channels
 
     def owns(self, url: Url) -> bool:
         domain = url.registered_domain
@@ -56,9 +80,28 @@ def registry() -> tuple[Brand, ...]:
                 primary=b["domains"][0],
                 any_gov_au=b.get("any_gov_au", False),
                 pattern=pattern,
+                channels=Channels(
+                    website=b["domains"][0],
+                    status=b["phones"]["status"],
+                    phones=tuple(
+                        OfficialPhone(n["number"], n["for"]) for n in b["phones"].get("numbers", [])
+                    ),
+                    contact_page=b["phones"].get("contact_page"),
+                    checked=b["phones"].get("checked"),
+                    note=b["phones"].get("note"),
+                ),
             )
         )
     return tuple(brands)
+
+
+def official_channels(name: str) -> Channels | None:
+    """How to reach a named organisation independently of the message, or None when it is not in the registry.
+
+    None does not mean the message is suspicious: it means the person has to find the organisation's contact
+    details themselves (its app, the back of their card, a bill, or its website typed in by hand).
+    """
+    return next((b.channels for b in registry() if b.name == name), None)
 
 
 def brand_mentions(text: str) -> list[tuple[Brand, str]]:

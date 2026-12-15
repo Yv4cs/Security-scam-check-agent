@@ -1,4 +1,5 @@
-from scamcheck.checks import brand_links, brand_mentions
+from scamcheck.checks import brand_links, brand_mentions, official_channels, registry
+from scamcheck.extract import extract_phones
 from scamcheck.models import CheckResult, CheckStatus, Finding, Verdict
 from scamcheck.rules import RulesResult
 from scamcheck.verdict import check_offline, decide
@@ -78,3 +79,26 @@ def test_offline_pipeline_end_to_end():
     decision = check_offline("NAB: unusual sign in detected. Verify your account at nab-secure-login.com")
     assert decision.verdict == Verdict.SCAM
     assert "brand_link_not_official" in decision.flags
+
+
+def test_every_official_number_is_a_valid_australian_number_with_a_source():
+    for brand in registry():
+        ch = brand.channels
+        assert ch.status in {"listed", "no_general_number", "unverified"}
+        if ch.status == "unverified":
+            assert not ch.phones and ch.contact_page is None
+            continue
+        assert ch.contact_page and ch.contact_page.startswith("https://") and ch.checked
+        if ch.status == "listed":
+            assert ch.phones
+        for phone in ch.phones:
+            (found,) = extract_phones(phone.number)
+            assert found.e164.startswith("+61"), (brand.name, phone.number)
+
+
+def test_official_channels_say_where_to_check():
+    nab = official_channels("NAB")
+    assert nab.website == "nab.com.au" and "13 22 65" in [p.number for p in nab.phones]
+    assert official_channels("PayPal").status == "no_general_number"
+    assert official_channels("Australia Post").status == "unverified"
+    assert official_channels("Joe's Plumbing") is None
