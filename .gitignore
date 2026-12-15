@@ -1,0 +1,14 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
+build/
+
+# Datasets, model weights and run outputs: large or licensed, rebuilt by scripts
+data/raw/
+data/interim/
+models/
+runs/
