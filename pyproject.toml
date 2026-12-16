@@ -29,3 +29,22 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.7",
 ]
+train = [
+    "torch>=2.7",
+    "transformers>=4.57",
+    "accelerate>=1.10",
+    "peft>=0.17",
+    "bitsandbytes>=0.46",
+    "onnx>=1.19",
+    "onnxscript>=0.5",
+    "onnxruntime>=1.23",
+]
+
+# GPU builds of PyTorch. CUDA 12.8 or newer is needed for RTX 50-series (Blackwell) cards.
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true

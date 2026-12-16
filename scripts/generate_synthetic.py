@@ -72,6 +72,7 @@ def main() -> None:
     ap.add_argument("--attempts", type=int, default=3, help="tries per case before giving up")
     ap.add_argument("--out", type=Path, default=OUT)
     args = ap.parse_args()
+    args.out = args.out.resolve()  # printed relative to the project root below
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
 
     sampled = sample_cases(
