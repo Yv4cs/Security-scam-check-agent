@@ -33,6 +33,8 @@ train = [
     "torch>=2.7",
     "transformers>=4.57",
     "accelerate>=1.10",
+    "peft>=0.17",
+    "bitsandbytes>=0.46",
 ]
 
 # GPU builds of PyTorch. CUDA 12.8 or newer is needed for RTX 50-series (Blackwell) cards.
