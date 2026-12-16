@@ -5,7 +5,9 @@ one-time codes, and the local part of email addresses. What is kept on purpose: 
 numbers, because they are the evidence the checks need.
 
 Numbers are only redacted when their checksum is valid (Luhn, TFN, Medicare), so prices, order numbers and
-tracking numbers stay readable.
+tracking numbers stay readable. The TFN checksum still passes about one 8- or 9-digit number in eleven, so a
+number right after "call", "text", "dial" and the like is read as a phone number and kept, unless "TFN" or
+"tax file" is named closer to it.
 """
 
 from __future__ import annotations
@@ -19,6 +21,14 @@ from scamcheck.models import Redaction
 _CARD_RE = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
 _MEDICARE_RE = re.compile(r"(?<!\d)[2-6]\d{3}[ ]?\d{5}[ ]?\d(?:[ /-]?\d)?(?!\d)")
 _TFN_RE = re.compile(r"(?<!\d)\d{3}[ ]?\d{3}[ ]?\d{2,3}(?!\d)")
+# The words just before a TFN candidate, back to the previous digit or sentence end.
+_TFN_CONTEXT_RE = re.compile(r"[^\d.!?\n]{0,40}$")
+_TFN_CUE_RE = re.compile(r"(?i)\b(?:tfn|tax file)")
+_PHONE_CUE_RE = re.compile(
+    r"(?i)(?:\b(?:call|ring|dial|phone|tel|mob(?:ile)?|contact|text|txt|sms|whatsapp|viber|zalo|gọi|liên hệ)\b"
+    r"|\+\s*$)"
+)
+_COUNTRY_CODE_RE = re.compile(r"\+\d{1,3}[ -]?$")  # "+61 412 345 678"
 _BSB_RE = re.compile(r"(?i)(\bBSB\s*[:#]?\s*)(\d{3}[- ]?\d{3})(?!\d)")
 _ACCOUNT_RE = re.compile(
     r"(?i)(\b(?:acc(?:ount)?(?:\s*(?:no\.?|number|#))?|số tài khoản|stk)\s*[:#]?\s*)(\d[\d ]{4,12}\d)(?!\d)"
@@ -63,11 +73,24 @@ def medicare_ok(number: str) -> bool:
     return sum(a * b for a, b in zip(d[:8], weights, strict=True)) % 10 == d[8]
 
 
+def _phone_context(before: str) -> bool:
+    """True when the words before a number say it is a phone number and nothing names a TFN after that."""
+    if _COUNTRY_CODE_RE.search(before):
+        return True
+    window = _TFN_CONTEXT_RE.search(before)
+    words = window.group(0) if window else ""
+    phone = [m.end() for m in _PHONE_CUE_RE.finditer(words)]
+    tfn = [m.end() for m in _TFN_CUE_RE.finditer(words)]
+    return bool(phone) and (not tfn or max(phone) > max(tfn))
+
+
 def _replace_checked(
     text: str, pattern: re.Pattern[str], label: str, valid: Callable[[str], bool], counts: Counter[str]
 ) -> str:
     def repl(m: re.Match[str]) -> str:
         if not valid(m.group(0)):
+            return m.group(0)
+        if label == "TFN" and _phone_context(text[: m.start()]):
             return m.group(0)
         counts[label] += 1
         return f"[{label}]"

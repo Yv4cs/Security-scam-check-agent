@@ -27,6 +27,21 @@ def test_phone_numbers_and_links_stay_because_they_are_evidence():
     assert redact(text).text == text
 
 
+def test_a_number_to_call_is_not_read_as_a_tfn():
+    # Both pass the TFN checksum. After "call" or "text" they are numbers to ring, and they are evidence.
+    for text in ("Call 995309696 for details", "Call 123 456 782 now", "Text us on +61 123 456 782"):
+        assert redact(text).text == text
+
+
+def test_a_tfn_is_still_removed_when_named_or_without_context():
+    assert redact("Call me back, my TFN is 123 456 782").text == "Call me back, my TFN is [TFN]"
+    assert (
+        redact("Your tax file number 123456782 was updated").text == "Your tax file number [TFN] was updated"
+    )
+    assert redact("Ref 123 456 782").text == "Ref [TFN]"
+    assert redact("Call us. 123 456 782 is on file").text == "Call us. [TFN] is on file"
+
+
 def test_bank_details():
     r = redact("Transfer to BSB 062-000 account number 12345678 today")
     assert r.text == "Transfer to BSB [BSB] account number [ACCOUNT] today"
