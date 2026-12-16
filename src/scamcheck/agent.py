@@ -46,7 +46,13 @@ Rules:
   about odd topics is not a warning sign: the reader sees one message from a longer conversation.
 - SUSPICIOUS needs a concrete warning sign you can quote. "It could be a scam" is not one.
 - A link the checks say belongs to the organisation named in the message is that organisation's own website,
-  a sign the message is genuine.
+  a sign the message is genuine, whatever follows the domain: short codes such as /8bsuck are normal.
+- The official phone numbers given are for advice only. Organisations use many numbers, so a number that is not
+  on the list is not a warning sign.
+- Genuine organisations do ask people to call them, to reschedule, cancel an order or discuss a dispute. A
+  number to call is a warning sign only with something else: pressure or a threat, a prize or refund, a charge
+  the person did not expect, a premium-rate number (charged per minute), or a request for details, codes or
+  payment.
 - Genuine organisations do send one-time codes, delivery updates and alerts that say "if this wasn't you,
   contact us". A number or link that the checks did not flag is not evidence on its own.
 - Each reason quotes a short phrase copied exactly from the message, and says why it matters in one sentence.
@@ -107,7 +113,8 @@ def evidence(text: str, decision: verdict.Decision) -> str:
         ch = brand.channels
         phones = ", ".join(f"{p.number} ({p.purpose})" for p in ch.phones) or "none listed"
         lines.append(
-            f'Names "{brand.name}" (as "{words}"). Its website: {ch.website}. Its phone numbers: {phones}.'
+            f'Names "{brand.name}" (as "{words}"). Its website: {ch.website}. Some of its phone numbers, '
+            f"for advice only (the list is not complete): {phones}."
         )
     for url in ind.urls:
         owner = next((b.name for b in checks.registry() if b.owns(url)), None)
