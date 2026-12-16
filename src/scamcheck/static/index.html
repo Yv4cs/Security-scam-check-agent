@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>scam-check</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5b6475; --line: #e3e6eb;
+    --accent: #2d5bd7; --scam: #b42318; --scam-bg: #fef3f2; --susp: #9a5b00; --susp-bg: #fff8eb;
+    --none: #3b4a63; --none-bg: #eef2f7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1a1f27; --text: #e7eaf0; --muted: #9aa3b2; --line: #2b323d;
+      --accent: #7c9cff; --scam: #ff8a80; --scam-bg: #3a1d1b; --susp: #ffc266; --susp-bg: #3a2c14;
+      --none: #b8c4d8; --none-bg: #232a35;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         background: var(--bg); color: var(--text); }
+  main { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  h1 { font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+  .lang button { background: none; border: 1px solid var(--line); color: var(--muted); padding: 4px 10px;
+                 border-radius: 6px; cursor: pointer; font: inherit; font-size: .85rem; }
+  .lang button[aria-pressed="true"] { color: var(--text); border-color: var(--text); }
+  p.lead { color: var(--muted); margin: 8px 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  textarea { width: 100%; min-height: 150px; resize: vertical; font: inherit; color: inherit;
+             background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  textarea:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; gap: 12px; }
+  .count { color: var(--muted); font-size: .85rem; }
+  .primary { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 10px 22px;
+             font: inherit; font-weight: 600; cursor: pointer; }
+  .primary:disabled { opacity: .6; cursor: progress; }
+  .privacy { color: var(--muted); font-size: .85rem; margin: 12px 0 0; }
+  #result { margin-top: 24px; }
+  .verdict { display: inline-block; font-weight: 700; padding: 4px 12px; border-radius: 999px; font-size: .9rem; }
+  .v-SCAM { color: var(--scam); background: var(--scam-bg); }
+  .v-SUSPICIOUS { color: var(--susp); background: var(--susp-bg); }
+  .v-NO_RED_FLAGS_FOUND { color: var(--none); background: var(--none-bg); }
+  .summary { font-size: 1.1rem; margin: 12px 0 0; }
+  h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 8px; }
+  ul { margin: 0; padding-left: 20px; }
+  li { margin: 6px 0; }
+  q { background: var(--none-bg); padding: 1px 4px; border-radius: 4px; quotes: "“" "”"; }
+  .source { color: var(--muted); font-size: .8rem; }
+  .error { color: var(--scam); }
+  footer { color: var(--muted); font-size: .8rem; margin-top: 32px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>scam-check</h1>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">English</button>
+      <button type="button" data-lang="vi" aria-pressed="false">Tiếng Việt</button>
+    </div>
+  </header>
+  <p class="lead" data-t="lead"></p>
+
+  <form class="card" id="form">
+    <label for="text" class="count" data-t="label"></label>
+    <textarea id="text" maxlength="2000" required></textarea>
+    <div class="row">
+      <span class="count" id="count">0 / 2000</span>
+      <button class="primary" id="submit" type="submit" data-t="check"></button>
+    </div>
+    <p class="privacy" data-t="privacy"></p>
+  </form>
+
+  <section id="result" aria-live="polite"></section>
+
+  <footer data-t="footer"></footer>
+</main>
+
+<script>
+const UI = {
+  en: {
+    lead: "Paste a text message or email you received. You get warning signs, the evidence behind them, and what to do next.",
+    label: "Message",
+    check: "Check",
+    checking: "Checking…",
+    privacy: "Messages are not stored. Remove passwords and full card numbers before pasting.",
+    footer: "This tool can miss scams. When in doubt, contact the organisation through its official app or a number you find yourself. Report scams to scamwatch.gov.au.",
+    reasons: "Why", advice: "Advice", steps: "What to do",
+    verdicts: { SCAM: "Scam", SUSPICIOUS: "Suspicious", NO_RED_FLAGS_FOUND: "No red flags found" },
+    sources: { model: "reading of the message", classifier: "wording", rules: "warning words", brand_links: "official websites",
+               domain_age: "domain age", link_reputation: "link blocklists" },
+    errors: { 429: "Too many checks. Please wait a minute and try again.", other: "The check could not run. Please try again." },
+  },
+  vi: {
+    lead: "Dán tin nhắn hoặc email bạn nhận được. Bạn sẽ thấy các dấu hiệu cảnh báo, bằng chứng và việc nên làm tiếp.",
+    label: "Tin nhắn",
+    check: "Kiểm tra",
+    checking: "Đang kiểm tra…",
+    privacy: "Tin nhắn không được lưu lại. Hãy xóa mật khẩu và số thẻ đầy đủ trước khi dán.",
+    footer: "Công cụ này có thể bỏ sót lừa đảo. Nếu nghi ngờ, hãy liên hệ tổ chức qua ứng dụng chính thức hoặc số điện thoại bạn tự tìm. Báo cáo lừa đảo tại scamwatch.gov.au.",
+    reasons: "Lý do", advice: "Lời khuyên", steps: "Nên làm gì",
+    verdicts: { SCAM: "Lừa đảo", SUSPICIOUS: "Đáng ngờ", NO_RED_FLAGS_FOUND: "Không thấy dấu hiệu cảnh báo" },
+    sources: { model: "đọc nội dung", classifier: "cách viết", rules: "từ ngữ cảnh báo", brand_links: "trang web chính thức",
+               domain_age: "tuổi tên miền", link_reputation: "danh sách link độc hại" },
+    errors: { 429: "Bạn đã kiểm tra quá nhiều lần. Vui lòng đợi một phút rồi thử lại.", other: "Không kiểm tra được. Vui lòng thử lại." },
+  },
+};
+
+let lang = (navigator.language || "en").toLowerCase().startsWith("vi") ? "vi" : "en";
+let last = null;
+const $ = (id) => document.getElementById(id);
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  for (const c of children) node.append(c);  // strings become text nodes: nothing is parsed as HTML
+  return node;
+}
+
+function applyLang() {
+  document.documentElement.lang = lang;
+  for (const node of document.querySelectorAll("[data-t]")) node.textContent = UI[lang][node.dataset.t];
+  for (const b of document.querySelectorAll(".lang button")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+  if (last) render(last);
+}
+
+function list(title, items) {
+  if (!items.length) return [];
+  return [el("h2", {}, title), el("ul", {}, ...items)];
+}
+
+function render(answer) {
+  const t = UI[lang];
+  const reasons = answer.reasons.map((r) => el("li", {},
+    ...(r.quote ? [el("q", {}, r.quote), " "] : []), r.why, " ",
+    el("span", { class: "source" }, "(" + (t.sources[r.source] || r.source) + ")")));
+  const card = el("div", { class: "card" },
+    el("span", { class: "verdict v-" + answer.verdict }, t.verdicts[answer.verdict]),
+    el("p", { class: "summary" }, answer.summary),
+    ...list(t.reasons, reasons),
+    ...(answer.advice ? [el("h2", {}, t.advice), el("p", {}, answer.advice)] : []),
+    ...list(t.steps, answer.next_steps.map((s) => el("li", {}, s))));
+  $("result").replaceChildren(card);
+}
+
+$("text").addEventListener("input", () => { $("count").textContent = $("text").value.length + " / 2000"; });
+for (const b of document.querySelectorAll(".lang button")) b.addEventListener("click", () => { lang = b.dataset.lang; applyLang(); });
+
+$("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  const button = $("submit");
+  button.disabled = true;
+  button.textContent = UI[lang].checking;
+  try {
+    const response = await fetch("/api/check", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }),
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    last = await response.json();
+    render(last);
+  } catch (err) {
+    last = null;
+    const t = UI[lang].errors;
+    $("result").replaceChildren(el("p", { class: "error" }, err.message === "429" ? t[429] : t.other));
+  } finally {
+    button.disabled = false;
+    button.textContent = UI[lang].check;
+  }
+});
+
+applyLang();
+</script>
+</body>
+</html>
