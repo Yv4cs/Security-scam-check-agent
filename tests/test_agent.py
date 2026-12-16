@@ -48,7 +48,9 @@ def test_scam_without_a_quote_from_the_message_is_only_suspicious():
 
 
 def test_quotes_match_across_case_and_spacing():
-    llm = fake_llm({"verdict": "SCAM", "reasons": [{"quote": "IF this  wasn't you", "why": "x"}], "advice": ""})
+    llm = fake_llm(
+        {"verdict": "SCAM", "reasons": [{"quote": "IF this  wasn't you", "why": "x"}], "advice": ""}
+    )
     assert agent.review(LURE, llm).verdict == Verdict.SCAM
 
 
@@ -76,7 +78,9 @@ def test_a_failed_model_never_gives_no_red_flags():
 
 def test_the_model_sees_redacted_text_and_the_evidence():
     seen: list = []
-    text = "Commonwealth Bank: your code is 482913, card 4111 1111 1111 1111 locked, see http://cba-help.xyz/a"
+    text = (
+        "Commonwealth Bank: your code is 482913, card 4111 1111 1111 1111 locked, see http://cba-help.xyz/a"
+    )
     agent.review(text, fake_llm({"verdict": "SUSPICIOUS", "reasons": [], "advice": ""}, seen))
     user = seen[0]["messages"][1]["content"]
     assert "4111 1111 1111 1111" not in user
@@ -85,6 +89,8 @@ def test_the_model_sees_redacted_text_and_the_evidence():
 
 
 def test_to_json_round_trips():
-    llm = fake_llm({"verdict": "SUSPICIOUS", "reasons": [{"quote": "card was charged", "why": "y"}], "advice": "a"})
+    llm = fake_llm(
+        {"verdict": "SUSPICIOUS", "reasons": [{"quote": "card was charged", "why": "y"}], "advice": "a"}
+    )
     data = json.loads(agent.to_json(agent.review(LURE, llm)))
     assert data["verdict"] == "SUSPICIOUS" and data["reasons"][0]["quote"] == "card was charged"
