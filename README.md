@@ -53,7 +53,7 @@ commercial API instead.
 ## Running the web app
 
 The API and web page run on CPU. They need the exported classifier in
-`models/xlm-roberta-base-distill-hard-onnx` (see `scripts/export_onnx.py`).
+`models/xlm-roberta-base-distill-hard-family-s2-onnx` (see `scripts/export_onnx.py`).
 
 ```bash
 uv run --group api uvicorn scamcheck.api:create_app --factory --port 8000

@@ -9,7 +9,7 @@ services:
     ports:
       - "127.0.0.1:${SCAMCHECK_PORT:-8000}:8000"
     volumes:
-      - ./models/xlm-roberta-base-distill-hard-onnx:/models/classifier:ro
+      - ./models/xlm-roberta-base-distill-hard-family-s2-onnx:/models/classifier:ro
     environment:
       SCAMCHECK_LLM_URL: ${SCAMCHECK_LLM_URL:-}
       SCAMCHECK_ONLINE: ${SCAMCHECK_ONLINE:-0}
