@@ -3,7 +3,18 @@
 Paste a text message or email and find out whether it shows signs of a scam: a verdict, the evidence behind
 it, and what to do next. English and Vietnamese.
 
-> Work in progress. Results and a demo will be added once the evaluation is complete.
+Rules and a small classifier run on CPU for every message; a local LLM reads only the messages they cannot
+clear. A demo will be added later.
+
+## How it works
+
+1. **Checks** (deterministic): links that claim a known organisation but go elsewhere, lookalike and disguised
+   links, pressure and payment wording, premium numbers; optionally domain age (RDAP) and link blocklists.
+2. **Classifier** (xlm-roberta-base distilled for this task, ONNX int8, 266 MB, about 15 ms on CPU): a scam
+   score that is never shown to the person.
+3. **Gate**: a message the checks found clean and the classifier scores below 0.02 is answered without the LLM.
+4. **Agent** (gemma-4-12b, local): reads the rest with the checks' evidence. It can raise a verdict, never
+   lower one, and every reason must quote the message.
 
 ## Verdicts
 
@@ -14,6 +25,34 @@ it, and what to do next. English and Vietnamese.
 | `NO_RED_FLAGS_FOUND` | Every check ran and found nothing. Still contact the organisation through its official app or number |
 
 There is no "safe" verdict: a check can only show that it found nothing.
+
+## Results
+
+Run once on the held-out test split (1,306 messages), with every choice (prompt, classifier, threshold) made
+on train and dev first. Dev is shown alongside for comparison.
+
+| Split | System | Sent to the LLM | Scams missed | Real scams missed | Family scams missed | Genuine marked SCAM | Genuine marked SUSPICIOUS |
+|---|---|---|---|---|---|---|---|
+| dev | checks only | 0% | 43.0% | 33.6% | 100% | 0.0% | 0.2% |
+| dev | agent on every message | 100% | 1.2% | 1.8% | 0% | 0.2% | 2.4% |
+| dev | **full pipeline** | 21.1% | 1.2% | 1.8% | 0% | 0.0% | 0.6% |
+| test | checks only | 0% | 47.1% | 39.4% | 100% | 0.0% | 0.0% |
+| test | agent on every message | 100% | 1.3% | 1.9% | 0% | 0.5% | 1.6% |
+| test | **full pipeline** | 19.1% | 1.3% | 1.9% | 0% | 0.1% | 0.2% |
+
+On test the gate answers 80.9% of messages without the LLM and misses no scam the agent would have caught.
+It also removes most of the agent's false alarms, since genuine messages it clears never reach the agent.
+
+Read these numbers with their limits:
+
+- **Small counts.** Test has 155 scams, 104 of them real; 1.9% is 2 messages. Spam is excluded from the
+  scam and genuine columns.
+- **Real scams come from one source.** In dev and test they are all from Mishra & Soni (UK and Indian SMS,
+  around 2012). Australian and Vietnamese scams of today are covered only by synthetic messages.
+- **Synthetic messages are easier.** "Family scams" are synthetic "Hi Mum" texts (29 in test), written by the
+  same local model the agent uses and close to the training ones: they show the pattern is handled, not how
+  often real ones are caught.
+- **Labels are as published** by each corpus. A model's labels are used in training only.
 
 ## Privacy
 
@@ -87,6 +126,11 @@ src/scamcheck/
   reputation.py  whether Google Safe Browsing or URLhaus lists a link as malicious; keys from the environment
   verdict.py   combines rules and checks; a failed check never yields NO_RED_FLAGS_FOUND
   synthetic.py synthetic SMS labelled by construction, with genuine counterparts for every scam
+  synthetic_family.py  synthetic "Hi Mum" family-impersonation texts, paired with genuine family texts
+  agent.py     the LLM agent: reads the message with the checks' evidence; can raise a verdict, never lower it
+  classifier.py  scam score from the exported ONNX classifier (onnxruntime, no PyTorch)
+  pipeline.py  checks, classifier, gate and agent for one message; the answer in its language (EN/VI)
+  api.py       HTTP API and web page (static/index.html), with rate limits and a trace without message text
   metrics.py   miss rate first, then false alarms
   llm.py       client for a local or free-tier OpenAI-compatible model server; keys from the environment
 scripts/
@@ -95,7 +139,13 @@ scripts/
   review.py          review a sheet in the terminal, one key per message
   import_review.py   import hand-checked labels from the review sheets
   generate_synthetic.py  synthetic Australian SMS from a local model, checked by code
+  generate_family.py     synthetic family-impersonation texts from a local model, checked by code
   evaluate.py        score a system on one split
+  train_classifier.py    fine-tune a classifier (full, or LoRA / QLoRA)
+  distill.py         distil the QLoRA teacher into the small classifier, with a hard-label control
+  export_onnx.py     export a classifier to ONNX fp32 and int8, with CPU latency
+  score_classifier.py    score a split with an exported classifier, as the app runs it
+  gate.py            choose the gate threshold on dev; report a fixed one on test
 tests/
 ```
 
