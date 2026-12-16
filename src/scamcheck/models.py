@@ -43,6 +43,28 @@ class Indicators(BaseModel):
     emails: list[str] = []
 
 
+class CheckStatus(StrEnum):
+    FOUND = "found"  # the check ran and produced at least one finding
+    CLEAR = "clear"  # the check ran and found nothing
+    FAILED = "failed"  # the check could not complete; never counts as clear
+
+
+class Finding(BaseModel):
+    """One reason behind a verdict, tied to the exact text it comes from."""
+
+    code: str = Field(description="Stable machine code, e.g. brand_link_not_official")
+    strong: bool = Field(description="Strong findings alone justify SCAM; weak ones SUSPICIOUS")
+    quote: str = Field(description="The text in the normalised message this finding points at")
+    detail: str = Field(description="One plain-English sentence for the person")
+
+
+class CheckResult(BaseModel):
+    check: str
+    status: CheckStatus
+    findings: list[Finding] = []
+    error: str | None = None
+
+
 class Redaction(BaseModel):
     text: str
     counts: dict[str, int] = Field(default_factory=dict, description="Placeholders inserted, by type")

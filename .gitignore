@@ -11,5 +11,8 @@ build/
 data/raw/
 data/interim/
 data/processed/
+# Model labels and review sheets (which contain message text); reviewed labels will be committed separately
+data/labels/
+data/review/
 models/
 runs/
