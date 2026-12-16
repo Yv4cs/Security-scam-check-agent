@@ -46,7 +46,8 @@ def model_label(model_id: str) -> str:
 
 
 def _is_local(url: str) -> bool:
-    return urlparse(url).hostname in ("127.0.0.1", "localhost", "::1")
+    # host.docker.internal is the machine running Docker, as seen from inside a container.
+    return urlparse(url).hostname in ("127.0.0.1", "localhost", "::1", "host.docker.internal")
 
 
 class LLMError(RuntimeError):

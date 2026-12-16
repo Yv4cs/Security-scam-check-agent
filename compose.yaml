@@ -1,0 +1,26 @@
+# docker compose up --build    then open http://127.0.0.1:8000 (SCAMCHECK_PORT=8001 for another port)
+#
+# The agent is off unless SCAMCHECK_LLM_URL is set, e.g. to a llama-server on this machine:
+#   SCAMCHECK_LLM_URL=http://host.docker.internal:8090/v1 docker compose up
+# Online checks (RDAP, link reputation) are off unless SCAMCHECK_ONLINE=1; their keys come from .env.
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:${SCAMCHECK_PORT:-8000}:8000"
+    volumes:
+      - ./models/xlm-roberta-base-distill-hard-onnx:/models/classifier:ro
+    environment:
+      SCAMCHECK_LLM_URL: ${SCAMCHECK_LLM_URL:-}
+      SCAMCHECK_ONLINE: ${SCAMCHECK_ONLINE:-0}
+    env_file:
+      - path: .env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped

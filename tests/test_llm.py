@@ -14,6 +14,7 @@ def test_remote_servers_must_use_https():
     with pytest.raises(ValueError):
         LLM(base_url="http://example.com/v1")
     LLM(base_url="http://127.0.0.1:8090/v1")
+    LLM(base_url="http://host.docker.internal:8090/v1")  # the Docker host, from a container
 
 
 def test_hosted_provider_needs_a_key_from_the_environment(monkeypatch):

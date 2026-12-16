@@ -1,0 +1,8 @@
+# Only the package and its lock go into the image. Secrets, data, models and notes stay out.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+src/**/__pycache__

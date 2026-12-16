@@ -50,6 +50,28 @@ uv run --env-file .env python ...
 Both free tiers are for non-commercial use. A paid product needs Google Web Risk and the abuse.ch
 commercial API instead.
 
+## Running the web app
+
+The API and web page run on CPU. They need the exported classifier in
+`models/xlm-roberta-base-distill-hard-onnx` (see `scripts/export_onnx.py`).
+
+```bash
+uv run --group api uvicorn scamcheck.api:create_app --factory --port 8000
+# or, in Docker:
+docker compose up --build
+```
+
+Then open http://127.0.0.1:8000. Settings come from the environment (all optional):
+
+| Variable | Effect |
+|---|---|
+| `SCAMCHECK_LLM_URL` | OpenAI-compatible server for the agent, e.g. `http://127.0.0.1:8090/v1` (from Docker: `http://host.docker.internal:8090/v1`). Unset: the checks and the classifier decide. |
+| `SCAMCHECK_ONLINE=1` | Also check domain age and link reputation (keys from `.env`). |
+| `SCAMCHECK_RATE_PER_MINUTE`, `SCAMCHECK_RATE_PER_DAY` | Checks per client, default 10 and 200. |
+| `SCAMCHECK_PORT` | Host port for Docker, default 8000. |
+
+Messages are never stored. Each request logs one JSON line with timings and the verdict, without the message text.
+
 ## Layout
 
 ```
