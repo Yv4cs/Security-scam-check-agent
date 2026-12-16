@@ -44,6 +44,10 @@ Rules:
   NO_RED_FLAGS_FOUND unless it asks the reader to send money, gift cards, codes, passwords or personal details,
   to click a link, call a number, or install something. Being vague, out of context, rude, flirty, misspelt or
   about odd topics is not a warning sign: the reader sees one message from a longer conversation.
+- One exception: someone who says they are the reader's child, relative or friend writing from a new, temporary
+  or borrowed number (a lost or broken phone) is the first step of the "Hi Mum" scam, even before any request.
+  That is at least SUSPICIOUS, and SCAM once it asks for money or for a bill to be paid. Advise contacting the
+  person on the number already saved for them. A family text from their usual number is not affected.
 - SUSPICIOUS needs a concrete warning sign you can quote. "It could be a scam" is not one.
 - A link the checks say belongs to the organisation named in the message is that organisation's own website,
   a sign the message is genuine, whatever follows the domain: short codes such as /8bsuck are normal.
