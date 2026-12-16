@@ -91,3 +91,27 @@ def test_keyword_rules_explain_themselves_when_no_model_runs():
     assert any(r.source == "rules" for r in answer.reasons)
     vi, _ = Pipeline(FakeClassifier(0.9), None).run("Tài khoản bị khóa, vui lòng cung cấp mật khẩu ngay")
     assert all(r.why and "the" not in r.why.split() for r in vi.reasons)  # reasons in Vietnamese
+
+
+def test_a_merchant_name_in_a_bank_alert_is_not_a_link():
+    alert = "CommBank: you made a purchase of $12.99 at APPLE.COM/BILL. View it in the CommBank app."
+    answer, _ = Pipeline(FakeClassifier(0.001), None).run(alert)
+    assert answer.verdict == Verdict.NO_RED_FLAGS_FOUND
+    # a lower-case or full link to the same place is still checked
+    answer, _ = Pipeline(FakeClassifier(0.001), None).run("CommBank: confirm your payment at apple.com/bill")
+    assert any(r.source == "brand_links" for r in answer.reasons)
+
+
+def test_a_vietnamese_mobile_number_is_not_premium_rate():
+    answer, _ = Pipeline(FakeClassifier(0.001), None).run(
+        "Mẹ ơi tối nay về muộn, có gì gọi con số 0912345678 nhé"
+    )
+    assert not any("premium" in r.why for r in answer.reasons)
+    uk = Pipeline(FakeClassifier(0.9), None).run("Urgent! Please call 0906346330 to claim your prize")[0]
+    assert any("premium-rate" in r.why for r in uk.reasons)
+
+
+def test_no_warning_reasons_under_a_clear_verdict():
+    llm = fake_llm({"verdict": "NO_RED_FLAGS_FOUND", "reasons": [], "advice": "A normal family message."})
+    answer, _ = Pipeline(FakeClassifier(0.9), llm).run("Mum, call me on 0412 345 678 when you land")
+    assert answer.verdict == Verdict.NO_RED_FLAGS_FOUND and answer.reasons == []

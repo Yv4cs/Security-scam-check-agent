@@ -125,6 +125,10 @@ def brand_links(text: str) -> CheckResult:
             # A link owned by any known organisation is not an impersonation: "pay with PayPal at Coles".
             if any(brand.owns(url) for brand in registry()):
                 continue
+            # A bare domain in capitals is how banks print a merchant ("purchase at APPLE.COM/BILL"), not a link
+            # the message asks you to open.
+            if "://" not in url.raw and not url.raw.lower().startswith("www.") and url.raw == url.raw.upper():
+                continue
             if url.is_shortener:
                 findings.append(
                     Finding(
