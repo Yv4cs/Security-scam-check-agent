@@ -83,3 +83,11 @@ def test_the_answer_is_in_the_message_language_and_has_no_score():
     answer, _ = Pipeline(FakeClassifier(0.9), None).run(VI)
     assert answer.lang == "vi" and "Tin nhắn" in answer.summary
     assert "0.9" not in answer.model_dump_json()
+
+
+def test_keyword_rules_explain_themselves_when_no_model_runs():
+    answer, _ = Pipeline(FakeClassifier(0.9), None).run("Your account is locked. Verify your password now")
+    assert answer.verdict != Verdict.NO_RED_FLAGS_FOUND
+    assert any(r.source == "rules" for r in answer.reasons)
+    vi, _ = Pipeline(FakeClassifier(0.9), None).run("Tài khoản bị khóa, vui lòng cung cấp mật khẩu ngay")
+    assert all(r.why and "the" not in r.why.split() for r in vi.reasons)  # reasons in Vietnamese

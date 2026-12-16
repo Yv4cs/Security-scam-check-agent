@@ -1,0 +1,72 @@
+import json
+import logging
+
+import pytest
+
+pytest.importorskip("fastapi")  # in the api dependency group
+
+from fastapi.testclient import TestClient
+
+from scamcheck.api import RateLimiter, create_app
+from scamcheck.pipeline import Pipeline
+
+
+class FakeClassifier:
+    def __init__(self, score: float):
+        self.score = score
+
+    def scam_score(self, text: str) -> float:
+        return self.score
+
+
+def client(score: float = 0.001, per_minute: int = 10) -> TestClient:
+    return TestClient(create_app(Pipeline(FakeClassifier(score)), RateLimiter(per_minute, 100)))
+
+
+def test_check_returns_a_verdict_without_the_score():
+    r = client(score=0.00123).post("/api/check", json={"text": "Running late, see you at 6"})
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    body = r.json()
+    assert body["verdict"] == "NO_RED_FLAGS_FOUND" and body["lang"] == "en"
+    assert "0.0012" not in r.text and "score" not in body
+
+
+def test_the_trace_has_no_message_text():
+    lines: list[str] = []
+    handler = logging.Handler()
+    handler.emit = lambda record: lines.append(record.getMessage())
+    c = client()
+    logging.getLogger("scamcheck.trace").addHandler(handler)
+    try:
+        c.post("/api/check", json={"text": "Running late, see you at 6"})
+    finally:
+        logging.getLogger("scamcheck.trace").removeHandler(handler)
+    line = lines[-1]
+    trace = json.loads(line)
+    assert trace["gate"] == "skipped_llm" and trace["chars"] == 26
+    assert "Running late" not in line
+
+
+def test_rate_limit():
+    c = client(per_minute=2)
+    codes = [c.post("/api/check", json={"text": "hello"}).status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_rejects_empty_and_oversized_text():
+    c = client()
+    assert c.post("/api/check", json={"text": ""}).status_code == 422
+    assert c.post("/api/check", json={"text": "a" * 2001}).status_code == 422
+
+
+def test_rate_limiter_windows():
+    rl = RateLimiter(per_minute=2, per_day=3)
+    assert [rl.retry_after("a", t) for t in (0, 1)] == [0, 0]
+    assert rl.retry_after("a", 2) > 0  # third within a minute
+    assert rl.retry_after("a", 61) == 0  # the minute has passed
+    assert rl.retry_after("a", 200) > 3000  # fourth within a day
+    assert rl.retry_after("b", 200) == 0  # clients are counted apart
+
+
+def test_health():
+    assert client().get("/api/health").json() == {"classifier": True, "agent": False, "online": False}

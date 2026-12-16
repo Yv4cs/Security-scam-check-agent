@@ -67,6 +67,40 @@ TEXT = {
 }
 
 
+# Plain-language reasons for the keyword rules (rules.py), which raise flags but carry no explanation. Generic
+# hints such as a bare "click" or "log in" are left out: alone they are not worth telling the person about.
+RULE_REASONS = {
+    "en": {
+        "asks_for_payment": "It asks you to pay or to give card or bank details.",
+        "asks_for_credentials": "It asks for a password, a code or identity details.",
+        "urgency": "It pushes you to act fast, with a deadline or a threat.",
+        "prize": "It offers a prize, gift or refund you did not expect.",
+        "callback_lure": "It says something is waiting for you behind a number to call.",
+        "call_a_number": "It asks you to call a number given in the message.",
+        "premium_number_or_shortcode": "It uses a premium-rate number or a short code that can cost money.",
+        "login_via_unknown_link": "It asks you to log in through a link.",
+        "link_ip_host": "Its link points to a bare IP address, not a named website.",
+        "link_shortener": "Its link is shortened, which hides where it goes.",
+        "link_lookalike_characters": "Its link uses characters that imitate another website's name.",
+        "link_obfuscated": "Its link is disguised to get past filters.",
+    },
+    "vi": {
+        "asks_for_payment": "Tin nhắn yêu cầu bạn thanh toán hoặc cung cấp thông tin thẻ, tài khoản ngân hàng.",
+        "asks_for_credentials": "Tin nhắn hỏi mật khẩu, mã xác thực hoặc thông tin cá nhân.",
+        "urgency": "Tin nhắn thúc ép bạn làm ngay, kèm hạn chót hoặc lời đe dọa.",
+        "prize": "Tin nhắn hứa giải thưởng, quà tặng hoặc tiền hoàn lại bạn không ngờ tới.",
+        "callback_lure": "Tin nhắn nói có thứ đang chờ bạn, chỉ cần gọi một số điện thoại.",
+        "call_a_number": "Tin nhắn yêu cầu bạn gọi một số điện thoại có trong tin.",
+        "premium_number_or_shortcode": "Tin nhắn dùng số tính cước cao hoặc đầu số ngắn có thể mất tiền.",
+        "login_via_unknown_link": "Tin nhắn yêu cầu bạn đăng nhập qua một đường link.",
+        "link_ip_host": "Đường link trỏ tới một địa chỉ IP, không phải trang web có tên.",
+        "link_shortener": "Đường link bị rút gọn, che giấu nơi nó dẫn tới.",
+        "link_lookalike_characters": "Đường link dùng ký tự giả tên một trang web khác.",
+        "link_obfuscated": "Đường link bị ngụy trang để lọt qua bộ lọc.",
+    },
+}
+
+
 class Reason(BaseModel):
     quote: str = ""  # text copied from the message; empty when the reason is about the message as a whole
     why: str
@@ -139,10 +173,13 @@ class Pipeline:
             trace.dropped_reasons = result.dropped_reasons
             final, advice = result.verdict, result.advice
             reasons += [Reason(quote=r.quote, why=r.why, source="model") for r in result.reasons]
+            if not result.reasons:
+                reasons += _rule_reasons(decision.flags, lang)
         else:
             # No model to read it: the checks decide, and a high or missing score alone is a warning sign.
             trace.gate = "checks_only"
             final, advice = decision.verdict, ""
+            reasons += _rule_reasons(decision.flags, lang)
             if clean:
                 final = Verdict.SUSPICIOUS
                 reasons.append(Reason(why=TEXT[lang]["classifier"], source="classifier"))
@@ -156,6 +193,11 @@ class Pipeline:
             advice=advice,
             next_steps=_next_steps(text, final, lang),
         ), trace
+
+
+def _rule_reasons(flags: list[str], lang: str) -> list[Reason]:
+    words = RULE_REASONS[lang]
+    return [Reason(why=words[f], source="rules") for f in dict.fromkeys(flags) if f in words]
 
 
 def _next_steps(text: str, final: Verdict, lang: str) -> list[str]:
