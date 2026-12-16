@@ -9,7 +9,7 @@ import re
 from dataclasses import dataclass, field
 
 from scamcheck.checks import registry
-from scamcheck.extract import extract, normalise
+from scamcheck.extract import extract, language, normalise
 from scamcheck.models import Verdict
 
 
@@ -113,8 +113,10 @@ PENDING = _words(
     "tin nhắn mới",
     "đang chờ",
 )
-# UK premium-rate numbers (09...) and short codes appear throughout the public corpora.
-PREMIUM_NUMBER = re.compile(r"(?<!\d)09\d{8,9}(?!\d)|\b(?:txt|text|send)\s+\w+\s+to\s+\d{5}\b", re.IGNORECASE)
+# UK premium-rate numbers (09...) and short codes appear throughout the public corpora. In Vietnam 09 starts an
+# ordinary mobile number, so the 09 pattern is not used on Vietnamese text.
+PREMIUM_NUMBER = re.compile(r"(?<!\d)09\d{8,9}(?!\d)")
+SHORT_CODE = re.compile(r"\b(?:txt|text|send)\s+\w+\s+to\s+\d{5}\b", re.IGNORECASE)
 
 
 def asks_to_call_a_number(text: str) -> bool:
@@ -165,7 +167,7 @@ def check(text: str) -> RulesResult:
         flags.append("pending_message")
         if "call_a_number" in flags:
             flags.append("callback_lure")
-    if PREMIUM_NUMBER.search(clean):
+    if SHORT_CODE.search(clean) or (language(clean) != "vi" and PREMIUM_NUMBER.search(clean)):
         flags.append("premium_number_or_shortcode")
 
     has_link = bool(ind.urls)

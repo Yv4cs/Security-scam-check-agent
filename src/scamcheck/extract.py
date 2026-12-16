@@ -39,6 +39,14 @@ SHORTENERS = frozenset(
 )
 
 # Defanging patterns seen in scam messages and security write-ups.
+_VI_CHARS = re.compile(r"[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE)
+
+
+def language(text: str) -> str:
+    """'vi' when the text carries Vietnamese letters, else 'en' (the two languages supported at launch)."""
+    return "vi" if len(_VI_CHARS.findall(text)) >= 2 else "en"
+
+
 _DEFANG = [
     (re.compile(r"\bhxxp(s?)://", re.IGNORECASE), r"http\1://"),
     (re.compile(r"\s*[\[\(\{]\s*(?:\.|dot)\s*[\]\)\}]\s*", re.IGNORECASE), "."),

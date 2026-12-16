@@ -14,27 +14,18 @@ message text.
 
 from __future__ import annotations
 
-import re
 import time
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
 from scamcheck import agent, checks, verdict
-from scamcheck.extract import normalise
+from scamcheck.extract import language, normalise
 from scamcheck.models import Verdict
 
 # Chosen on dev with scripts/gate.py for models/xlm-roberta-base-distill-hard-onnx (int8): the lowest safe
 # threshold within 3 points of the fewest LLM calls. Re-run gate.py when the classifier changes.
 DEFAULT_THRESHOLD = 0.02
-
-_VI_CHARS = re.compile(r"[ăâđêôơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]", re.IGNORECASE)
-
-
-def language(text: str) -> str:
-    """'vi' when the text carries Vietnamese letters, else 'en' (the two languages supported at launch)."""
-    return "vi" if len(_VI_CHARS.findall(text)) >= 2 else "en"
-
 
 # What to do, by language. Product text shown to the person, so it is written in both languages.
 TEXT = {
@@ -173,7 +164,9 @@ class Pipeline:
             trace.dropped_reasons = result.dropped_reasons
             final, advice = result.verdict, result.advice
             reasons += [Reason(quote=r.quote, why=r.why, source="model") for r in result.reasons]
-            if not result.reasons:
+            if (
+                not result.reasons and final != Verdict.NO_RED_FLAGS_FOUND
+            ):  # never a warning under a clear verdict
                 reasons += _rule_reasons(decision.flags, lang)
         else:
             # No model to read it: the checks decide, and a high or missing score alone is a warning sign.
