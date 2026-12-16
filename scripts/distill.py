@@ -95,6 +95,7 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=2e-5)
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--name", help="output name under models/ (default: <student>-distill-<mode>)")
     args = ap.parse_args()
     set_seed(args.seed)
     T = args.temperature
@@ -158,7 +159,7 @@ def main() -> None:
     steps = len(loader) * args.epochs
     scheduler = get_linear_schedule_with_warmup(optimizer, int(0.1 * steps), steps)
 
-    name = args.student.rsplit("/", 1)[-1] + f"-distill-{args.mode}"
+    name = args.name or args.student.rsplit("/", 1)[-1] + f"-distill-{args.mode}"
     best = None
     for epoch in range(1, args.epochs + 1):
         model.train()

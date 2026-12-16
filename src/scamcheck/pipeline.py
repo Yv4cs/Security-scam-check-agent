@@ -23,8 +23,9 @@ from scamcheck import agent, checks, verdict
 from scamcheck.extract import language, normalise
 from scamcheck.models import Verdict
 
-# Chosen on dev with scripts/gate.py for models/xlm-roberta-base-distill-hard-onnx (int8): the lowest safe
-# threshold within 3 points of the fewest LLM calls. Re-run gate.py when the classifier changes.
+# Chosen on dev with scripts/gate.py for models/xlm-roberta-base-distill-hard-family-s2-onnx (int8): the lowest safe
+# threshold within 3 points of the fewest LLM calls (78.9% of dev skips the LLM, no added miss). Re-run gate.py
+# when the classifier changes.
 DEFAULT_THRESHOLD = 0.02
 
 # What to do, by language. Product text shown to the person, so it is written in both languages.
