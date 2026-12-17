@@ -10,7 +10,8 @@ clear. A demo will be added later.
 
 1. **Checks** (deterministic): links that claim a known organisation but go elsewhere, lookalike and disguised
    links, pressure and payment wording, premium numbers; optionally domain age (RDAP) and link blocklists.
-2. **Classifier** (xlm-roberta-base distilled for this task, ONNX int8, 266 MB, about 15 ms on CPU): a scam
+2. **Classifier** (xlm-roberta-base distilled for this task, vocabulary cut to English and Vietnamese, ONNX
+   int8, 115 MB, about 17 ms on CPU): a scam
    score that is never shown to the person.
 3. **Gate**: a message the checks found clean and the classifier scores below 0.02 is answered without the LLM.
 4. **Agent** (gemma-4-12b, local): reads the rest with the checks' evidence. It can raise a verdict, never
@@ -42,6 +43,10 @@ on train and dev first. Dev is shown alongside for comparison.
 
 On test the gate answers 80.9% of messages without the LLM and misses no scam the agent would have caught.
 It also removes most of the agent's false alarms, since genuine messages it clears never reach the agent.
+
+The test rows were measured with the classifier before its vocabulary was cut (266 MB). The cut model (115 MB,
+`scripts/prune_vocab.py`) was chosen on dev only and the test split was not run again: on dev it gives the same
+results at the 0.02 threshold (21.2% sent to the LLM instead of 21.1%, the same misses and false alarms).
 
 Read these numbers with their limits:
 
@@ -92,7 +97,7 @@ commercial API instead.
 ## Running the web app
 
 The API and web page run on CPU. They need the exported classifier in
-`models/xlm-roberta-base-distill-hard-family-s2-onnx` (see `scripts/export_onnx.py`).
+`models/xlm-roberta-base-distill-hard-family-s2-vocab40k-onnx` (see `scripts/export_onnx.py`).
 
 ```bash
 uv run --group api uvicorn scamcheck.api:create_app --factory --port 8000
@@ -143,6 +148,7 @@ scripts/
   evaluate.py        score a system on one split
   train_classifier.py    fine-tune a classifier (full, or LoRA / QLoRA)
   distill.py         distil the QLoRA teacher into the small classifier, with a hard-label control
+  prune_vocab.py     cut the classifier's vocabulary to the pieces English and Vietnamese messages use
   export_onnx.py     export a classifier to ONNX fp32 and int8, with CPU latency
   score_classifier.py    score a split with an exported classifier, as the app runs it
   gate.py            choose the gate threshold on dev; report a fixed one on test

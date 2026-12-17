@@ -45,6 +45,7 @@ train = [
     "onnx>=1.19",
     "onnxscript>=0.5",
     "onnxruntime>=1.23",
+    "pyarrow>=26.0.1",
 ]
 
 # GPU builds of PyTorch. CUDA 12.8 or newer is needed for RTX 50-series (Blackwell) cards.
