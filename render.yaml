@@ -15,7 +15,7 @@ services:
       - key: SCAMCHECK_ONLINE
         value: "1"                     # RDAP domain age only: no blocklist keys are set
       - key: SCAMCHECK_PROXY_HOPS
-        value: "1"                     # Render's proxy appends the visitor's address
+        value: "2"                     # Cloudflare appends the visitor's address, then Render's proxy the edge's
       - key: SCAMCHECK_RATE_PER_MINUTE
         value: "10"
       - key: SCAMCHECK_RATE_PER_DAY
