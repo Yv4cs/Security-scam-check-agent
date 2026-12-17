@@ -7,6 +7,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # Training only (CUDA build from the PyTorch index); new releases lack wheels for some supported Pythons,
+      # which fails the whole update job. Moved by hand when retraining.
+      - dependency-name: torch
   - package-ecosystem: github-actions # also moves the commit pins
     directory: /
     schedule:
