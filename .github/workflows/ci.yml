@@ -36,3 +36,14 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build the image
         run: docker build -t scam-check .
+      # The demo image downloads the classifier from the Hub, so it can be started and checked end to end.
+      - name: Build the demo image
+        run: docker build -f deploy/render.Dockerfile -t scam-check-demo .
+      - name: Smoke-test the demo image
+        run: |
+          docker run -d --name demo -e PORT=10000 -p 10000:10000 scam-check-demo
+          for i in $(seq 30); do curl -sf http://127.0.0.1:10000/api/health && break; sleep 2; done
+          curl -sf http://127.0.0.1:10000/api/health | grep -q '"classifier":true'
+          curl -sf http://127.0.0.1:10000/api/check -H 'Content-Type: application/json' \
+            -d '{"text":"Running late, see you at 6"}' | grep -q '"verdict"'
+          docker logs demo

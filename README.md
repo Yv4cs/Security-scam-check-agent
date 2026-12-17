@@ -97,7 +97,9 @@ commercial API instead.
 ## Running the web app
 
 The API and web page run on CPU. They need the exported classifier in
-`models/xlm-roberta-base-distill-hard-family-s2-vocab40k-onnx` (see `scripts/export_onnx.py`).
+`models/xlm-roberta-base-distill-hard-family-s2-vocab40k-onnx` (see `scripts/export_onnx.py`), or
+`model.int8.onnx` and `tokenizer.json` from
+[yv4cs/scam-check-xlmr-en-vi](https://huggingface.co/yv4cs/scam-check-xlmr-en-vi) on the Hugging Face Hub.
 
 ```bash
 uv run --group api uvicorn scamcheck.api:create_app --factory --port 8000
@@ -112,9 +114,13 @@ Then open http://127.0.0.1:8000. Settings come from the environment (all optiona
 | `SCAMCHECK_LLM_URL` | OpenAI-compatible server for the agent, e.g. `http://127.0.0.1:8090/v1` (from Docker: `http://host.docker.internal:8090/v1`). Unset: the checks and the classifier decide. |
 | `SCAMCHECK_ONLINE=1` | Also check domain age and link reputation (keys from `.env`). |
 | `SCAMCHECK_RATE_PER_MINUTE`, `SCAMCHECK_RATE_PER_DAY` | Checks per client, default 10 and 200. |
+| `SCAMCHECK_PROXY_HOPS` | Trusted proxies in front of the app, default 0. The client address is read from that end of `X-Forwarded-For`. |
 | `SCAMCHECK_PORT` | Host port for Docker, default 8000. |
 
 Messages are never stored. Each request logs one JSON line with timings and the verdict, without the message text.
+
+The public demo runs on Render's free plan from `render.yaml` and `deploy/render.Dockerfile`: checks, RDAP and
+the classifier, without the LLM agent or blocklist lookups.
 
 ## Layout
 
