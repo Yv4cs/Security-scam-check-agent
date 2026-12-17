@@ -7,6 +7,11 @@ Rules and a small classifier run on CPU for every message; a local LLM reads onl
 clear. Try the demo: https://scam-check-gwff.onrender.com (free hosting: the first visit after a quiet spell
 takes about a minute; the demo runs the checks and the classifier, without the LLM).
 
+<p>
+  <img src="docs/images/demo-en.png" alt="An Australia Post parcel-fee text marked as likely a scam, with the evidence and what to do next" width="62%">
+  <img src="docs/images/demo-vi-mobile.png" alt="A Vietnamese family-impersonation text on a phone, marked suspicious" width="30%">
+</p>
+
 ## How it works
 
 1. **Checks** (deterministic): links that claim a known organisation but go elsewhere, lookalike and disguised
@@ -17,6 +22,21 @@ takes about a minute; the demo runs the checks and the classifier, without the L
 3. **Gate**: a message the checks found clean and the classifier scores below 0.02 is answered without the LLM.
 4. **Agent** (gemma-4-12b, local): reads the rest with the checks' evidence. It can raise a verdict, never
    lower one, and every reason must quote the message.
+
+```mermaid
+flowchart LR
+    M[Message] --> C["Checks<br/>links, brands, wording,<br/>RDAP, blocklists"]
+    M --> K["Classifier<br/>ONNX int8, CPU"]
+    C --> G{"Checks clean<br/>and score below 0.02?"}
+    K --> G
+    G -- yes --> N[NO_RED_FLAGS_FOUND]
+    G -- no --> R["Redact personal data"] --> A["LLM agent<br/>raise only, quotes the message"]
+    A --> V["Verdict + evidence<br/>+ next steps, EN/VI"]
+    N --> V
+```
+
+About 80% of messages are answered at the gate, without the LLM. Without an LLM configured (as on the
+demo), a message that does not pass the gate gets the checks' verdict, and at least `SUSPICIOUS`.
 
 ## Verdicts
 
