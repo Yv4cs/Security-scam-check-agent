@@ -29,9 +29,11 @@ _PHONE_CUE_RE = re.compile(
     r"|\+\s*$)"
 )
 _COUNTRY_CODE_RE = re.compile(r"\+\d{1,3}[ -]?$")  # "+61 412 345 678"
-_BSB_RE = re.compile(r"(?i)(\bBSB\s*[:#]?\s*)(\d{3}[- ]?\d{3})(?!\d)")
+# "\s*(?:[:#]\s*)?" rather than "\s*[:#]?\s*": with no colon, two \s* in a row can split a run of spaces in n ways,
+# which is quadratic on a long run (CodeQL py/polynomial-redos).
+_BSB_RE = re.compile(r"(?i)(\bBSB\s*(?:[:#]\s*)?)(\d{3}[- ]?\d{3})(?!\d)")
 _ACCOUNT_RE = re.compile(
-    r"(?i)(\b(?:acc(?:ount)?(?:\s*(?:no\.?|number|#))?|số tài khoản|stk)\s*[:#]?\s*)(\d[\d ]{4,12}\d)(?!\d)"
+    r"(?i)(\b(?:acc(?:ount)?(?:\s*(?:no\.?|number|#))?|số tài khoản|stk)\s*(?:[:#]\s*)?)(\d[\d ]{4,12}\d)(?!\d)"
 )
 _CODE_BEFORE_RE = re.compile(
     r"(?i)(\b(?:verification code|security code|passcode|otp|code|pin|mã otp|mã xác (?:thực|nhận)|mã)\b"
