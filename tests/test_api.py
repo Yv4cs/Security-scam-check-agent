@@ -7,7 +7,7 @@ pytest.importorskip("fastapi")  # in the api dependency group
 
 from fastapi.testclient import TestClient
 
-from scamcheck.api import RateLimiter, create_app
+from scamcheck.api import RateLimiter, client_address, create_app
 from scamcheck.pipeline import Pipeline
 
 
@@ -66,6 +66,19 @@ def test_rate_limiter_windows():
     assert rl.retry_after("a", 61) == 0  # the minute has passed
     assert rl.retry_after("a", 200) > 3000  # fourth within a day
     assert rl.retry_after("b", 200) == 0  # clients are counted apart
+
+
+def test_client_address_ignores_forwarded_for_without_trusted_proxies():
+    assert client_address("1.2.3.4", "10.0.0.1", hops=0) == "10.0.0.1"
+    assert client_address(None, "10.0.0.1", hops=1) == "10.0.0.1"
+
+
+def test_client_address_cannot_be_forged():
+    # The client sends "6.6.6.6"; one trusted proxy appends the real address it saw.
+    assert client_address("6.6.6.6, 203.0.113.7", "10.0.0.1", hops=1) == "203.0.113.7"
+    # Two trusted proxies: the outer one wrote the client, the inner one wrote the outer proxy.
+    assert client_address("6.6.6.6, 203.0.113.7, 10.0.0.2", "10.0.0.1", hops=2) == "203.0.113.7"
+    assert client_address("203.0.113.7", "10.0.0.1", hops=2) == "203.0.113.7"
 
 
 def test_health():
