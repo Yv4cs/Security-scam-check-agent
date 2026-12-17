@@ -16,15 +16,21 @@ Configuration, all from the environment:
                             cf-connecting-ip behind Cloudflare. When the request has it, it wins over
                             X-Forwarded-For. Only set it when every request passes that edge.
 
+Every response carries security headers. The page's one inline <script> and <style> are allowed by their
+SHA-256 hashes in the Content-Security-Policy, computed from the file at start-up, so nothing else can run.
+
 Privacy: messages are never stored or logged. Each request writes one trace line (timings, gate decision,
 verdict, internal score) with a random request id and no message text and no client address.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import logging
 import os
+import re
 import threading
 import time
 import uuid
@@ -32,7 +38,7 @@ from collections import defaultdict, deque
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from scamcheck.pipeline import DEFAULT_THRESHOLD, Pipeline
@@ -42,6 +48,43 @@ STATIC = Path(__file__).resolve().parent / "static"
 MAX_CHARS = 2000
 
 log = logging.getLogger("scamcheck.trace")
+
+
+def _inline_hashes(html: str, tag: str) -> str:
+    """CSP sources for each inline <tag>...</tag> block, as the browser hashes them.
+
+    Browsers hash the text after the HTML parser has turned CRLF and lone CR into LF, so the same is done here:
+    a Windows checkout has CRLF, Linux has LF, and both must give the hashes the browser computes.
+    """
+    html = html.replace("\r\n", "\n").replace("\r", "\n")
+    blocks = re.findall(rf"<{tag}>(.*?)</{tag}>", html, re.DOTALL)
+    return " ".join(
+        "'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'" for b in blocks
+    )
+
+
+def security_headers(html: str) -> dict[str, str]:
+    csp = "; ".join(
+        [
+            "default-src 'none'",
+            f"script-src {_inline_hashes(html, 'script')}",
+            f"style-src {_inline_hashes(html, 'style')}",
+            "img-src data:",  # the favicon
+            "connect-src 'self'",
+            "base-uri 'none'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+        ]
+    )
+    return {
+        "Content-Security-Policy": csp,
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "no-referrer",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Strict-Transport-Security": "max-age=31536000",  # ignored by browsers over plain http
+    }
 
 
 class CheckRequest(BaseModel):
@@ -118,6 +161,15 @@ def create_app(pipeline: Pipeline | None = None, limiter: RateLimiter | None = N
         log.setLevel(logging.INFO)
         log.propagate = False
     app = FastAPI(title="scam-check", docs_url=None, redoc_url=None)
+    page = (STATIC / "index.html").read_bytes()  # read once: served as is, and hashed for the CSP
+    headers = security_headers(page.decode("utf-8"))
+
+    @app.middleware("http")
+    async def add_security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.update(headers)
+        return response
+
     pipe = pipeline if pipeline is not None else pipeline_from_env()
     limits = limiter or RateLimiter(
         int(os.environ.get("SCAMCHECK_RATE_PER_MINUTE", "10")),
@@ -172,7 +224,7 @@ def create_app(pipeline: Pipeline | None = None, limiter: RateLimiter | None = N
         )
 
     @app.get("/")
-    def index() -> FileResponse:
-        return FileResponse(STATIC / "index.html")
+    def index() -> HTMLResponse:
+        return HTMLResponse(page)
 
     return app

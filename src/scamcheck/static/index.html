@@ -150,6 +150,12 @@
   footer { margin-top: 56px; padding: 28px 0 40px; border-top: 1px solid var(--line); color: var(--muted); font-size: .85rem; }
   footer p { margin: 0 0 8px; }
   footer .links { display: flex; gap: 18px; flex-wrap: wrap; }
+  /* No inline style attributes: the Content-Security-Policy allows only this block. */
+  .sprite { position: absolute; }
+  .logo-shield { color: var(--accent); }
+  .logo-check { color: #fff; }
+  .contents { display: contents; }
+  .advice { margin: 0; }
 
   @media (max-width: 520px) {
     .hero { padding-top: 32px; }
@@ -162,7 +168,7 @@
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<svg class="sprite" width="0" height="0" aria-hidden="true">
   <symbol id="i-shield" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m6 12.5 4 4 8-9"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M7 7l10 10M17 7 7 17"/></symbol>
@@ -174,7 +180,7 @@
 <header class="top">
   <div class="wrap">
     <a class="brand" href="/">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shield" style="color: var(--accent)"/><use href="#i-check" style="color: #fff" transform="translate(3.6 3.2) scale(.7)"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-shield" class="logo-shield"/><use href="#i-check" class="logo-check" transform="translate(3.6 3.2) scale(.7)"/></svg>
       Scam Check
     </a>
     <div class="seg" role="group" aria-label="Language / Ngôn ngữ">
@@ -203,7 +209,7 @@
     <textarea id="text" maxlength="2000" required spellcheck="false" autocomplete="off"></textarea>
     <div class="examples">
       <span data-t="tryExample"></span>
-      <span id="examples" style="display: contents"></span>
+      <span id="examples" class="contents"></span>
     </div>
     <div class="actions">
       <div class="left">
@@ -377,7 +383,7 @@ function render(answer, focus = true) {
       ...g.items.map((r) => el("div", { class: "why" }, el("div", {}, r.why),
         el("span", { class: "tag" }, t.sources[r.source] || r.source))))))));
   }
-  if (answer.advice) parts.push(section(t.advice, el("p", { style: "margin:0" }, answer.advice)));
+  if (answer.advice) parts.push(section(t.advice, el("p", { class: "advice" }, answer.advice)));
   if (answer.next_steps.length) {
     parts.push(section(t.steps, el("ol", { class: "steps" }, ...answer.next_steps.map((s) => el("li", {}, el("span", {}, s))))));
   }
