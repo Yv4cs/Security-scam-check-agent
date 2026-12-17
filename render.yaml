@@ -1,0 +1,22 @@
+# Public demo on Render's free plan (Blueprint). In the Render dashboard:
+#   New > Blueprint > pick this repository > Apply.
+#
+# Free plan facts: the service sleeps after 15 minutes without visitors (the next visit waits about a minute)
+# and gets a small share of a CPU. Nothing is stored, so nothing is lost on restart.
+services:
+  - type: web
+    name: scam-check
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/render.Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SCAMCHECK_ONLINE
+        value: "1"                     # RDAP domain age only: no blocklist keys are set
+      - key: SCAMCHECK_PROXY_HOPS
+        value: "1"                     # Render's proxy appends the visitor's address
+      - key: SCAMCHECK_RATE_PER_MINUTE
+        value: "10"
+      - key: SCAMCHECK_RATE_PER_DAY
+        value: "100"
