@@ -4,7 +4,8 @@ Paste a text message or email and find out whether it shows signs of a scam: a v
 it, and what to do next. English and Vietnamese.
 
 Rules and a small classifier run on CPU for every message; a local LLM reads only the messages they cannot
-clear. A demo will be added later.
+clear. Try the demo: https://scam-check-gwff.onrender.com (free hosting: the first visit after a quiet spell
+takes about a minute; the demo runs the checks and the classifier, without the LLM).
 
 ## How it works
 
