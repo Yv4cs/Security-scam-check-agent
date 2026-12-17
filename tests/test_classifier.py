@@ -2,7 +2,9 @@ from pathlib import Path
 
 import pytest
 
-MODEL = Path(__file__).resolve().parents[1] / "models" / "xlm-roberta-base-distill-hard-family-s2-onnx"
+MODEL = (
+    Path(__file__).resolve().parents[1] / "models" / "xlm-roberta-base-distill-hard-family-s2-vocab40k-onnx"
+)
 pytestmark = pytest.mark.skipif(not (MODEL / "model.int8.onnx").exists(), reason="exported model not present")
 
 

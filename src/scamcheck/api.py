@@ -3,7 +3,7 @@
     uv run --group api uvicorn scamcheck.api:create_app --factory --port 8000
 
 Configuration, all from the environment:
-- SCAMCHECK_MODEL_DIR       exported classifier (default models/xlm-roberta-base-distill-hard-family-s2-onnx)
+- SCAMCHECK_MODEL_DIR       exported classifier (default models/xlm-roberta-base-distill-hard-family-s2-vocab40k-onnx)
 - SCAMCHECK_LLM_URL         OpenAI-compatible server for the agent, e.g. http://127.0.0.1:8090/v1. Unset: no
                             agent, the checks and the classifier decide.
 - SCAMCHECK_ONLINE=1        also run RDAP domain age and link reputation (keys as in reputation.py)
@@ -69,7 +69,7 @@ def pipeline_from_env() -> Pipeline:
     pipe = Pipeline(threshold=float(os.environ.get("SCAMCHECK_THRESHOLD", str(DEFAULT_THRESHOLD))))
     model_dir = Path(
         os.environ.get(
-            "SCAMCHECK_MODEL_DIR", ROOT / "models" / "xlm-roberta-base-distill-hard-family-s2-onnx"
+            "SCAMCHECK_MODEL_DIR", ROOT / "models" / "xlm-roberta-base-distill-hard-family-s2-vocab40k-onnx"
         )
     )
     if (model_dir / "model.int8.onnx").exists():
