@@ -3,8 +3,9 @@ import json
 import httpx
 
 from scamcheck.llm import LLM
-from scamcheck.models import Verdict
-from scamcheck.pipeline import Pipeline, language
+from scamcheck.models import Finding, Verdict
+from scamcheck.pipeline import Pipeline, finding_reason, language
+from scamcheck.rdap import Registration
 
 
 class FakeClassifier:
@@ -115,3 +116,46 @@ def test_no_warning_reasons_under_a_clear_verdict():
     llm = fake_llm({"verdict": "NO_RED_FLAGS_FOUND", "reasons": [], "advice": "A normal family message."})
     answer, _ = Pipeline(FakeClassifier(0.9), llm).run("Mum, call me on 0412 345 678 when you land")
     assert answer.verdict == Verdict.NO_RED_FLAGS_FOUND and answer.reasons == []
+
+
+class UnregisteredRdap:
+    def lookup(self, domain: str) -> Registration:
+        return Registration(domain, exists=False, registered=None)
+
+
+def test_check_findings_are_in_the_message_language():
+    vi = "Australia Post: bưu kiện của bạn đang bị giữ, vui lòng thanh toán phí tại https://auspost-redelivery.top/pay"
+    answer, _ = Pipeline(FakeClassifier(0.9), None, rdap=UnregisteredRdap()).run(vi)
+    why = {r.source: r.why for r in answer.reasons}
+    assert answer.lang == "vi" and answer.verdict == Verdict.SCAM
+    assert why["brand_links"].startswith("Tin nhắn nhắc tới Australia Post, nhưng auspost-redelivery.top")
+    assert why["domain_age"].startswith("auspost-redelivery.top không phải trang web đã đăng ký")
+    en, _ = Pipeline(FakeClassifier(0.9), None, rdap=UnregisteredRdap()).run(IMPERSONATION)
+    assert "is not a registered website" in {r.source: r.why for r in en.reasons}["domain_age"]
+
+
+def test_finding_reason_fills_its_facts_and_falls_back_to_english():
+    young = Finding(
+        code="domain_registered_recently",
+        strong=False,
+        quote="x.top",
+        detail="EN",
+        params={"domain": "x.top", "age_days": 0},
+    )
+    assert finding_reason(young, "vi").startswith("x.top mới được đăng ký hôm nay.")
+    assert finding_reason(
+        young.model_copy(update={"params": {"domain": "x.top", "age_days": 3}}), "vi"
+    ).startswith("x.top mới được đăng ký 3 ngày trước.")
+    two = Finding(
+        code="brand_link_hidden",
+        strong=False,
+        quote="bit.ly/x",
+        detail="EN",
+        params={"names": ["myGov", "ATO"]},
+    )
+    assert finding_reason(two, "vi").startswith("Tin nhắn nhắc tới myGov và ATO")
+    assert finding_reason(young, "en") == "EN"
+    assert finding_reason(Finding(code="new_code", strong=False, quote="", detail="EN"), "vi") == "EN"
+    assert (
+        finding_reason(Finding(code="brand_link_hidden", strong=False, quote="", detail="EN"), "vi") == "EN"
+    )

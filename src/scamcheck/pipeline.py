@@ -21,7 +21,7 @@ from pydantic import BaseModel
 
 from scamcheck import agent, checks, verdict
 from scamcheck.extract import language, normalise
-from scamcheck.models import Verdict
+from scamcheck.models import Finding, Verdict
 
 # Chosen on dev with scripts/gate.py for models/xlm-roberta-base-distill-hard-family-s2-vocab40k-onnx (int8):
 # the lowest safe threshold within 3 points of the fewest LLM calls (78.8% of dev skips the LLM, no added miss;
@@ -93,6 +93,35 @@ RULE_REASONS = {
 }
 
 
+# The checks' findings (checks.py) in other languages, by finding code. English uses Finding.detail as written.
+FINDING_REASONS = {
+    "vi": {
+        "brand_link_hidden": "Tin nhắn nhắc tới {names} nhưng dùng link rút gọn để giấu nơi link dẫn tới.",
+        "brand_link_not_official": "Tin nhắn nhắc tới {names}, nhưng {domain} không phải trang web {names} dùng.",
+        "domain_not_registered": "{domain} không phải trang web đã đăng ký. Link trong tin nhắn thật thì mở được.",
+        "domain_registered_recently": "{domain} mới được đăng ký {when}. Trang lừa đảo thường chỉ vài ngày tuổi, "
+        "còn tổ chức thật dùng trang web lâu năm.",
+        "link_listed_malicious": "{service} xếp link này vào loại {threat}. Đừng mở nó.",
+    },
+}
+
+
+def finding_reason(f: Finding, lang: str) -> str:
+    """The finding in the person's language; its English detail when there is no translation."""
+    template = FINDING_REASONS.get(lang, {}).get(f.code)
+    if template is None:
+        return f.detail
+    p = dict(f.params)
+    if isinstance(names := p.get("names"), list):
+        p["names"] = " và ".join(names)
+    if isinstance(age := p.get("age_days"), int):
+        p["when"] = "hôm nay" if age == 0 else f"{age} ngày trước"
+    try:
+        return template.format(**p)
+    except KeyError:  # a finding without the facts its template needs
+        return f.detail
+
+
 class Reason(BaseModel):
     quote: str = ""  # text copied from the message; empty when the reason is about the message as a whole
     why: str
@@ -150,7 +179,9 @@ class Pipeline:
         trace.score = score
 
         reasons = [
-            Reason(quote=f.quote, why=f.detail, source=r.check) for r in decision.checks for f in r.findings
+            Reason(quote=f.quote, why=finding_reason(f, lang), source=r.check)
+            for r in decision.checks
+            for f in r.findings
         ]
         clean = decision.verdict == Verdict.NO_RED_FLAGS_FOUND
         if clean and score is not None and score < self.threshold:

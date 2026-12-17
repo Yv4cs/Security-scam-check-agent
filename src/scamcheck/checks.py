@@ -120,7 +120,8 @@ def brand_links(text: str) -> CheckResult:
     urls = extract(text).urls
     findings: list[Finding] = []
     if mentions and urls:
-        named = " and ".join(dict.fromkeys(b.name for b, _ in mentions))
+        names = list(dict.fromkeys(b.name for b, _ in mentions))
+        named = " and ".join(names)
         for url in urls:
             # A link owned by any known organisation is not an impersonation: "pay with PayPal at Coles".
             if any(brand.owns(url) for brand in registry()):
@@ -136,6 +137,7 @@ def brand_links(text: str) -> CheckResult:
                         strong=False,
                         quote=url.raw,
                         detail=f"The message names {named} but hides where its link goes behind a link shortener.",
+                        params={"names": names},
                     )
                 )
             else:
@@ -146,6 +148,7 @@ def brand_links(text: str) -> CheckResult:
                         quote=url.raw,
                         detail=f"The message names {named}, but {url.registered_domain} is not a website "
                         f"{named} uses.",
+                        params={"names": names, "domain": url.registered_domain},
                     )
                 )
     status = CheckStatus.FOUND if findings else CheckStatus.CLEAR
@@ -186,6 +189,7 @@ def domain_age(text: str, client: RdapClient, now: datetime | None = None) -> Ch
                     strong=False,
                     quote=url.raw,
                     detail=f"{domain} is not a registered website. Links in genuine messages work.",
+                    params={"domain": domain},
                 )
             )
         elif age is not None and age < NEW_DOMAIN_DAYS:
@@ -197,6 +201,7 @@ def domain_age(text: str, client: RdapClient, now: datetime | None = None) -> Ch
                     quote=url.raw,
                     detail=f"{domain} was registered {when}. Scam sites are usually days old; real "
                     "organisations use long-established websites.",
+                    params={"domain": domain, "age_days": age},
                 )
             )
     if len(todo) > MAX_LOOKUPS:
@@ -242,6 +247,7 @@ def link_reputation(text: str, services: list[Service]) -> CheckResult:
                     strong=True,
                     quote=todo[link].raw,
                     detail=f"{listing.service} lists this link as {listing.threat}. Do not open it.",
+                    params={"service": listing.service, "threat": listing.threat},
                 )
             )
     if len(todo) > MAX_REPUTATION_LINKS:

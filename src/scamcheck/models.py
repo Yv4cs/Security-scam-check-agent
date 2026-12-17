@@ -56,6 +56,9 @@ class Finding(BaseModel):
     strong: bool = Field(description="Strong findings alone justify SCAM; weak ones SUSPICIOUS")
     quote: str = Field(description="The text in the normalised message this finding points at")
     detail: str = Field(description="One plain-English sentence for the person")
+    params: dict[str, str | int | list[str]] = Field(
+        default={}, description="The facts in `detail` (names, domain, ...), to say it in another language"
+    )
 
 
 class CheckResult(BaseModel):
