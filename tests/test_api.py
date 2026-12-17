@@ -7,7 +7,7 @@ pytest.importorskip("fastapi")  # in the api dependency group
 
 from fastapi.testclient import TestClient
 
-from scamcheck.api import RateLimiter, client_address, create_app
+from scamcheck.api import RateLimiter, client_address, create_app, security_headers
 from scamcheck.pipeline import Pipeline
 
 
@@ -96,3 +96,41 @@ def test_rate_limit_keys_on_the_edge_header(monkeypatch):
 
 def test_health():
     assert client().get("/api/health").json() == {"classifier": True, "agent": False, "online": False}
+
+
+def test_security_headers_on_page_and_api():
+    c = client()
+    for r in (c.get("/"), c.post("/api/check", json={"text": "hello"}), c.get("/api/health")):
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["x-frame-options"] == "DENY"
+        assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+
+
+def test_csp_allows_exactly_the_page_inline_blocks():
+    import base64
+    import hashlib
+    import re
+
+    r = client().get("/")
+    csp = dict(part.strip().split(" ", 1) for part in r.headers["content-security-policy"].split(";"))
+    assert "'unsafe-inline'" not in r.headers["content-security-policy"]
+    for tag, directive in (("script", "script-src"), ("style", "style-src")):
+        blocks = re.findall(rf"<{tag}>(.*?)</{tag}>", r.text.replace("\r\n", "\n"), re.DOTALL)
+        assert blocks
+        expected = {
+            "'sha256-" + base64.b64encode(hashlib.sha256(b.encode()).digest()).decode() + "'" for b in blocks
+        }
+        assert set(csp[directive].split()) == expected
+
+
+def test_csp_hashes_ignore_line_endings():
+    # The HTML parser turns CRLF into LF before the browser hashes an inline block.
+    page = "<style>a{}\n</style><script>x()\n</script>"
+    assert security_headers(page) == security_headers(page.replace("\n", "\r\n"))
+
+
+def test_page_has_no_inline_style_attributes():
+    # The CSP allows the page's <style> block by hash; style="" attributes would be blocked by the browser.
+    import re
+
+    assert not re.search(r"\sstyle=|[{,]\s*style\s*:", client().get("/").text)

@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
 
+# Third-party actions are pinned to a commit: a tag can be moved to other code, a commit cannot.
+# Dependabot (.github/dependabot.yml) proposes the updates.
 permissions:
   contents: read
 
@@ -15,8 +17,8 @@ jobs:
       matrix:
         python: ["3.11", "3.13"]
     steps:
-      - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python }}
           enable-cache: true
@@ -30,10 +32,21 @@ jobs:
       - name: Test
         run: uv run pytest -q
 
+  # Known vulnerabilities in the packages the deployed app installs (the api group, without dev or train).
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: pip-audit
+        run: |
+          uv export --frozen --no-dev --group api --no-emit-project --format requirements-txt -o requirements.txt
+          uvx pip-audit==2.10.1 -r requirements.txt --require-hashes --disable-pip --progress-spinner off
+
   docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the image
         run: docker build -t scam-check .
       # The demo image downloads the classifier from the Hub, so it can be started and checked end to end.
@@ -46,4 +59,15 @@ jobs:
           curl -sf http://127.0.0.1:10000/api/health | grep -q '"classifier":true'
           curl -sf http://127.0.0.1:10000/api/check -H 'Content-Type: application/json' \
             -d '{"text":"Running late, see you at 6"}' | grep -q '"verdict"'
+          curl -sfI http://127.0.0.1:10000/ | grep -qi "^content-security-policy: default-src 'none'"
           docker logs demo
+      # The image Render deploys: OS packages and Python packages. Fails on a high or critical vulnerability
+      # that already has a fix, so the build can always be repaired by updating.
+      - name: Scan the demo image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          image-ref: scam-check-demo
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"

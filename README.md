@@ -89,6 +89,16 @@ because they are what the checks examine. Messages are not stored.
 Online checks send as little as they can: a domain name to its own registry (RDAP), and links without their
 query string to link-reputation services. Links to the known organisations' own sites are never sent.
 
+## Security
+
+- **Web page:** a strict Content-Security-Policy (no inline code except the page's own script and style, allowed
+  by hash; no third-party resources), plus `nosniff`, `frame-ancestors 'none'`, `no-referrer` and HSTS. Text from
+  the API is added as text nodes, never parsed as HTML.
+- **Abuse:** per-client rate limits, keyed on the address the edge proxy sets, so it cannot be forged.
+- **Supply chain (CI):** pip-audit on the deployed dependencies, Trivy on the deployed image, CodeQL on the code
+  and the workflows, Dependabot for packages, base images and actions; third-party actions pinned to a commit.
+- **Container:** slim base, runs as a non-root user, the classifier pinned to a Hub commit.
+
 ## Development
 
 Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
