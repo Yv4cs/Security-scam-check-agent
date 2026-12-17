@@ -12,6 +12,9 @@ Configuration, all from the environment:
                             ignored). The client address is the Nth X-Forwarded-For entry from the right, the
                             one the outermost trusted proxy wrote; entries further left are sent by the client
                             and could be forged to dodge the rate limit.
+- SCAMCHECK_CLIENT_IP_HEADER  header set by a trusted edge that replaces any value the client sent, e.g.
+                            cf-connecting-ip behind Cloudflare. When the request has it, it wins over
+                            X-Forwarded-For. Only set it when every request passes that edge.
 
 Privacy: messages are never stored or logged. Each request writes one trace line (timings, gate decision,
 verdict, internal score) with a random request id and no message text and no client address.
@@ -121,8 +124,11 @@ def create_app(pipeline: Pipeline | None = None, limiter: RateLimiter | None = N
         int(os.environ.get("SCAMCHECK_RATE_PER_DAY", "200")),
     )
     hops = int(os.environ.get("SCAMCHECK_PROXY_HOPS", "0"))
+    ip_header = os.environ.get("SCAMCHECK_CLIENT_IP_HEADER", "").strip().lower()
 
     def client_of(request: Request) -> str:
+        if ip_header and (edge := request.headers.get(ip_header, "").strip()):
+            return edge
         peer = request.client.host if request.client else "unknown"
         return client_address(request.headers.get("x-forwarded-for"), peer, hops)
 
