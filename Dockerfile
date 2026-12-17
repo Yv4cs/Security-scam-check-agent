@@ -2,6 +2,11 @@
 # and the LLM agent, when used, runs outside the container.
 FROM python:3.13-slim
 
+# Security fixes Debian released after the base image was built. pip is removed: uv installs everything, and
+# pip's bundled copies of urllib3, msgpack and setuptools would only add unpatched code to the image.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall -y pip
+
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never
 
