@@ -65,3 +65,18 @@ def test_vietnamese_account_number():
     assert (
         redact("Chuyển khoản vào số tài khoản 0123456789").text == "Chuyển khoản vào số tài khoản [ACCOUNT]"
     )
+
+
+def test_long_runs_of_spaces_stay_fast():
+    # A quadratic pattern takes seconds on 20,000 spaces; a linear one takes milliseconds.
+    import time
+
+    for label in ("BSB", "account", "account number"):
+        start = time.perf_counter()
+        redact(label + " " * 20_000 + "!")
+        assert time.perf_counter() - start < 0.5, label
+
+
+def test_bsb_and_account_forms_still_redacted():
+    out = redact("BSB: 062-000 acc no. 1234 5678, BSB 062000, account #12345678, stk 0123456789").text
+    assert "062" not in out and "5678" not in out and "0123456789" not in out
