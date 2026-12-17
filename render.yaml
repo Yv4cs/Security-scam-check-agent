@@ -10,7 +10,7 @@ services:
     plan: free
     dockerfilePath: ./deploy/render.Dockerfile
     healthCheckPath: /api/health
-    autoDeploy: true
+    autoDeployTrigger: commit
     envVars:
       - key: SCAMCHECK_ONLINE
         value: "1"                     # RDAP domain age only: no blocklist keys are set
