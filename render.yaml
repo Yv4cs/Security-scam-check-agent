@@ -14,8 +14,8 @@ services:
     envVars:
       - key: SCAMCHECK_ONLINE
         value: "1"                     # RDAP domain age only: no blocklist keys are set
-      - key: SCAMCHECK_PROXY_HOPS
-        value: "2"                     # Cloudflare appends the visitor's address, then Render's proxy the edge's
+      - key: SCAMCHECK_CLIENT_IP_HEADER
+        value: cf-connecting-ip        # Render's own Cloudflare edge sets it; X-Forwarded-For hops vary there
       - key: SCAMCHECK_RATE_PER_MINUTE
         value: "10"
       - key: SCAMCHECK_RATE_PER_DAY

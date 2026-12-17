@@ -116,6 +116,7 @@ Then open http://127.0.0.1:8000. Settings come from the environment (all optiona
 | `SCAMCHECK_ONLINE=1` | Also check domain age and link reputation (keys from `.env`). |
 | `SCAMCHECK_RATE_PER_MINUTE`, `SCAMCHECK_RATE_PER_DAY` | Checks per client, default 10 and 200. |
 | `SCAMCHECK_PROXY_HOPS` | Trusted proxies in front of the app, default 0. The client address is read from that end of `X-Forwarded-For`. |
+| `SCAMCHECK_CLIENT_IP_HEADER` | Header a trusted edge sets to the client address, e.g. `cf-connecting-ip`. Wins over `X-Forwarded-For` when present. |
 | `SCAMCHECK_PORT` | Host port for Docker, default 8000. |
 
 Messages are never stored. Each request logs one JSON line with timings and the verdict, without the message text.

@@ -81,5 +81,18 @@ def test_client_address_cannot_be_forged():
     assert client_address("203.0.113.7", "10.0.0.1", hops=2) == "203.0.113.7"
 
 
+def test_rate_limit_keys_on_the_edge_header(monkeypatch):
+    monkeypatch.setenv("SCAMCHECK_CLIENT_IP_HEADER", "CF-Connecting-IP")
+    c = client(per_minute=2)
+
+    def post(edge: str, forged: str) -> int:
+        headers = {"cf-connecting-ip": edge, "x-forwarded-for": forged}
+        return c.post("/api/check", json={"text": "hello"}, headers=headers).status_code
+
+    # A new forged X-Forwarded-For each time does not reset the count; another real client is counted apart.
+    assert [post("203.0.113.7", f"6.6.6.{i}") for i in range(3)] == [200, 200, 429]
+    assert post("198.51.100.9", "6.6.6.6") == 200
+
+
 def test_health():
     assert client().get("/api/health").json() == {"classifier": True, "agent": False, "online": False}
