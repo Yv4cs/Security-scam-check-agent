@@ -8,7 +8,10 @@ Configuration, all from the environment:
                             agent, the checks and the classifier decide.
 - SCAMCHECK_ONLINE=1        also run RDAP domain age and link reputation (keys as in reputation.py)
 - SCAMCHECK_RATE_PER_MINUTE / SCAMCHECK_RATE_PER_DAY   requests per client (default 10 / 200)
-- SCAMCHECK_TRUST_PROXY=1   take the client address from X-Forwarded-For (only behind a proxy you run)
+- SCAMCHECK_PROXY_HOPS=N    number of trusted proxies in front of the app (default 0: X-Forwarded-For is
+                            ignored). The client address is the Nth X-Forwarded-For entry from the right, the
+                            one the outermost trusted proxy wrote; entries further left are sent by the client
+                            and could be forged to dodge the rate limit.
 
 Privacy: messages are never stored or logged. Each request writes one trace line (timings, gate decision,
 verdict, internal score) with a random request id and no message text and no client address.
@@ -65,6 +68,17 @@ class RateLimiter:
             return 0
 
 
+def client_address(forwarded: str | None, peer: str, hops: int) -> str:
+    """The address to rate-limit: the peer itself, or the one the outermost of `hops` trusted proxies saw."""
+    if hops <= 0 or not forwarded:
+        return peer
+    entries = [e.strip() for e in forwarded.split(",") if e.strip()]
+    if not entries:
+        return peer
+    # Each proxy appends the address it received from, so the last `hops` entries are trustworthy.
+    return entries[-hops] if len(entries) >= hops else entries[0]
+
+
 def pipeline_from_env() -> Pipeline:
     pipe = Pipeline(threshold=float(os.environ.get("SCAMCHECK_THRESHOLD", str(DEFAULT_THRESHOLD))))
     model_dir = Path(
@@ -106,13 +120,11 @@ def create_app(pipeline: Pipeline | None = None, limiter: RateLimiter | None = N
         int(os.environ.get("SCAMCHECK_RATE_PER_MINUTE", "10")),
         int(os.environ.get("SCAMCHECK_RATE_PER_DAY", "200")),
     )
-    trust_proxy = os.environ.get("SCAMCHECK_TRUST_PROXY") == "1"
+    hops = int(os.environ.get("SCAMCHECK_PROXY_HOPS", "0"))
 
     def client_of(request: Request) -> str:
-        forwarded = request.headers.get("x-forwarded-for")
-        if trust_proxy and forwarded:
-            return forwarded.split(",")[0].strip()
-        return request.client.host if request.client else "unknown"
+        peer = request.client.host if request.client else "unknown"
+        return client_address(request.headers.get("x-forwarded-for"), peer, hops)
 
     @app.get("/api/health")
     def health() -> dict:
